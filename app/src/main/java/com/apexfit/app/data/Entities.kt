@@ -10,12 +10,12 @@ data class UserProfileEntity(
     val heightCm: Int = 180,
     val age: Int = 19,
     val isMale: Boolean = true,
-    val activityMultiplier: Float = 1.55f,
-    val goalPhase: String = "LEAN_BULK", // LEAN_BULK, CUT, MAINTAIN
-    val targetCalories: Int = 2950,
+    val activityMultiplier: Float = 1.50f,
+    val goalPhase: String = "ADAPTIVE", // LEAN_BULK, CUT, MAINTAIN, ADAPTIVE
+    val targetCalories: Int = 2650,
     val targetProtein: Int = 180,
-    val targetCarbs: Int = 370,
-    val targetFat: Int = 80,
+    val targetCarbs: Int = 305,
+    val targetFat: Int = 75,
     val waterGoalMl: Int = 3500,
     val caffeineLimitMg: Int = 400,
     val bedtimeHour: Int = 23,
@@ -29,24 +29,26 @@ data class ExerciseCatalogEntity(
     val name: String,
     val muscleGroup: String,
     val equipment: String = "Maschine",
-    val defaultUnit: String = "kg", // "kg" oder "lbs"
+    val defaultUnit: String = "kg",
     val defaultWeightStep: Float = 2.5f,
     val setupNote: String = "",
-    val isCustom: Boolean = false
+    val isCustom: Boolean = false,
+    val instructions: String = "",
+    val visualType: String = "PRESS" // PRESS, PULL_VERT, ROW, SQUAT, HINGE, CURL, TRICEPS, LATERAL, CALF, HIP
 )
 
 @Entity(tableName = "workout_templates")
 data class WorkoutTemplateEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val splitType: String, // UL_GK, PPL, PP_GK, GK_3X
-    val dayCode: String,   // "1", "2", "3"
+    val splitType: String,
+    val dayCode: String,
     val dayTitle: String,
     val exerciseName: String,
     val muscleGroup: String,
     val targetSets: Int = 2,
     val repMin: Int = 6,
     val repMax: Int = 9,
-    val unit: String = "kg", // "kg" oder "lbs" pro Übung speicherbar
+    val unit: String = "kg",
     val weightStep: Float = 2.5f,
     val setupNote: String = "",
     val orderIndex: Int = 0
@@ -77,7 +79,8 @@ data class FoodLogEntity(
     val protein: Float,
     val carbs: Float,
     val fat: Float,
-    val source: String = "MANUAL"
+    val source: String = "MANUAL",
+    val mealCategory: String = "SNACK" // BREAKFAST, LUNCH, DINNER, SNACK, PRE_WORKOUT
 )
 
 @Entity(tableName = "saved_foods")
@@ -90,7 +93,8 @@ data class SavedFoodEntity(
     val proteinPer100g: Float,
     val carbsPer100g: Float,
     val fatPer100g: Float,
-    val defaultPortionGrams: Float = 100f
+    val defaultPortionGrams: Float = 100f,
+    val isPinned: Boolean = false
 )
 
 @Entity(tableName = "combo_meals")
@@ -115,8 +119,8 @@ data class RecipeEntity(
     val protein: Float,
     val carbs: Float,
     val fat: Float,
-    val ingredientsText: String, // Zeilengetrennt
-    val stepsText: String,       // Zeilengetrennt
+    val ingredientsText: String,
+    val stepsText: String,
     val isCustom: Boolean = false
 ) {
     val proteinPer100Kcal: Float
@@ -176,4 +180,24 @@ data class SupplementCheckEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val date: String,
     val supplementId: Long
+)
+
+@Entity(tableName = "cardio_logs")
+data class CardioLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val date: String,
+    val activityType: String,
+    val durationMinutes: Int,
+    val distanceKm: Float = 0f,
+    val caloriesBurned: Int = 0,
+    val avgHeartRate: Int = 0,
+    val notes: String = "",
+    val timestampMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "day_exceptions")
+data class DayExceptionEntity(
+    @PrimaryKey val date: String,
+    val type: String, // SICK, VACATION, REST_EXCUSED
+    val note: String = ""
 )

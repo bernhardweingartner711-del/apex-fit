@@ -5,18 +5,23 @@ import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.apexfit.app.data.*
+import com.apexfit.app.domain.HabitStreakEngine
 import com.apexfit.app.health.HealthConnectManager
 import com.apexfit.app.health.HealthSummary
+import com.apexfit.app.network.ImportedRecipeResult
 import com.apexfit.app.network.NutritionAiService
 import com.apexfit.app.network.PhotoMealEstimate
 import com.apexfit.app.network.ScannedProductResult
 import com.apexfit.app.timer.RestTimerNotifier
+import com.apexfit.app.widget.ApexWidgetProvider
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlin.math.roundToInt
 
 data class RestTimerState(
     val isRunning: Boolean = false,
@@ -25,13 +30,18 @@ data class RestTimerState(
     val exerciseName: String = ""
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ApexViewModel(application: Application) : AndroidViewModel(application) {
+    private val appContext = application.applicationContext
     private val dao = ApexDatabase.getInstance(application).dao()
     val healthManager = HealthConnectManager(application)
     private val timerNotifier = RestTimerNotifier(application)
 
     private val todayStr: String get() = LocalDate.now().toString()
-    private val yesterdayStr: String get() = LocalDate.now().minusDays(1).toString()
+
+    // Datums-Umschalter im Essen-Tab (< Heute >)
+    private val _selectedNutritionDate = MutableStateFlow(LocalDate.now())
+    val selectedNutritionDate: StateFlow<LocalDate> = _selectedNutritionDate.asStateFlow()
 
     val profile: StateFlow<UserProfileEntity> = dao.observeProfile()
         .map { it ?: UserProfileEntity() }
@@ -46,7 +56,26 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     val allWorkoutSets: StateFlow<List<WorkoutSetEntity>> = dao.observeAllSets()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val recentFoodLogs: StateFlow<List<FoodLogEntity>> = dao.observeRecentFoodLogs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val todayFoodLogs: StateFlow<List<FoodLogEntity>> = dao.observeFoodLogsByDate(todayStr)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val selectedDateFoodLogs: StateFlow<List<FoodLogEntity>> = _selectedNutritionDate
+        .flatMapLatest { d -> dao.observeFoodLogsByDate(d.toString()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val selectedDateWaterLogs: StateFlow<List<WaterLogEntity>> = _selectedNutritionDate
+        .flatMapLatest { d -> dao.observeWaterByDate(d.toString()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val selectedDateCaffeineLogs: StateFlow<List<CaffeineLogEntity>> = _selectedNutritionDate
+        .flatMapLatest { d -> dao.observeCaffeineByDate(d.toString()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val selectedDateSupplementChecks: StateFlow<List<SupplementCheckEntity>> = _selectedNutritionDate
+        .flatMapLatest { d -> dao.observeSupplementChecksByDate(d.toString()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val savedFoods: StateFlow<List<SavedFoodEntity>> = dao.observeSavedFoods()
@@ -76,11 +105,23 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     val todaySupplementChecks: StateFlow<List<SupplementCheckEntity>> = dao.observeSupplementChecksByDate(todayStr)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val cardioLogs: StateFlow<List<CardioLogEntity>> = dao.observeCardioLogs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val dayExceptions: StateFlow<List<DayExceptionEntity>> = dao.observeDayExceptions()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _healthSummary = MutableStateFlow(HealthSummary())
     val healthSummary: StateFlow<HealthSummary> = _healthSummary.asStateFlow()
 
     private val _scannedProduct = MutableStateFlow<ScannedProductResult?>(null)
     val scannedProduct: StateFlow<ScannedProductResult?> = _scannedProduct.asStateFlow()
+
+    private val _onlineSearchResults = MutableStateFlow<List<ScannedProductResult>>(emptyList())
+    val onlineSearchResults: StateFlow<List<ScannedProductResult>> = _onlineSearchResults.asStateFlow()
+
+    private val _importedRecipe = MutableStateFlow<ImportedRecipeResult?>(null)
+    val importedRecipe: StateFlow<ImportedRecipeResult?> = _importedRecipe.asStateFlow()
 
     private val _photoEstimate = MutableStateFlow<PhotoMealEstimate?>(null)
     val photoEstimate: StateFlow<PhotoMealEstimate?> = _photoEstimate.asStateFlow()
@@ -98,23 +139,71 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
-            seedIfNeeded()
+            seedAndUpgradeIfNeeded()
             refreshHealthConnect()
+        }
+        // Homescreen-Widget live aktuell halten
+        viewModelScope.launch {
+            combine(
+                profile,
+                todayFoodLogs,
+                todayWaterLogs,
+                allWorkoutSets,
+                cardioLogs
+            ) { prof, foods, waters, sets, cardio ->
+                val kcalLeft = prof.targetCalories - foods.sumOf { it.calories }
+                val protLeft = prof.targetProtein - foods.sumOf { it.protein.toDouble() }.roundToInt()
+                val waterMl = waters.sumOf { it.amountMl }
+                val streak = HabitStreakEngine.calculateForgeStreak(
+                    sets = sets,
+                    cardio = cardio,
+                    foods = recentFoodLogs.value,
+                    waters = waters,
+                    exceptions = dayExceptions.value
+                ).streakDays
+                ApexWidgetProvider.saveSnapshotAndRefresh(
+                    context = appContext,
+                    kcalLeft = kcalLeft,
+                    proteinLeft = protLeft,
+                    waterMl = waterMl,
+                    waterGoalMl = prof.waterGoalMl,
+                    streakDays = streak
+                )
+            }.collect()
         }
     }
 
-    private suspend fun seedIfNeeded() {
+    private suspend fun seedAndUpgradeIfNeeded() {
         if (dao.countCatalog() == 0) {
             dao.upsertProfile(UserProfileEntity())
             dao.insertExercises(SeedData.defaultExerciseCatalog())
+        } else {
+            // Bei Upgrade v2 -> v3 fehlende Ausführungs-Anleitungen & Grafiktypen nachfüllen
+            val existing = dao.getCatalogOnce()
+            existing.filter { it.instructions.isBlank() }.forEach { ex ->
+                dao.updateExercise(
+                    ex.copy(
+                        instructions = SeedData.defaultInstructionsFor(ex.name, ex.muscleGroup),
+                        visualType = SeedData.visualTypeForMuscle(ex.muscleGroup)
+                    )
+                )
+            }
         }
         if (dao.countTemplates() == 0) {
             dao.insertTemplates(SeedData.defaultWorkoutTemplates())
         }
-        if (dao.countRecipes() == 0) {
+        val existingRecipes = dao.getRecipesOnce()
+        if (existingRecipes.isEmpty()) {
             dao.insertRecipes(SeedData.defaultRecipes())
             SeedData.defaultSavedFoods().forEach { dao.insertSavedFood(it) }
             SeedData.defaultComboMeals().forEach { dao.insertComboMeal(it) }
+        } else {
+            // Neue Rezepte aus v3 ergänzen, ohne bestehende zu überschreiben
+            val existingTitles = existingRecipes.map { it.title }.toSet()
+            val missing = SeedData.defaultRecipes().filter { it.title !in existingTitles }
+            if (missing.isNotEmpty()) {
+                dao.insertRecipes(missing)
+            }
         }
         if (dao.countSupplements() == 0) {
             dao.insertSupplements(SeedData.defaultSupplements())
@@ -122,6 +211,15 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearBanner() { _statusBanner.value = null }
+
+    // --- Datums-Umschalter ---
+    fun shiftNutritionDate(days: Long) {
+        _selectedNutritionDate.value = _selectedNutritionDate.value.plusDays(days)
+    }
+
+    fun resetNutritionDateToToday() {
+        _selectedNutritionDate.value = LocalDate.now()
+    }
 
     // --- Health Connect ---
     fun refreshHealthConnect() {
@@ -137,7 +235,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- Rest Timer with Lockscreen Notification ---
+    // --- Rest Timer ---
     fun startRestTimer(seconds: Int, exerciseName: String) {
         timerJob?.cancel()
         _restTimer.value = RestTimerState(
@@ -172,24 +270,31 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         timerNotifier.cancel()
     }
 
-    // --- Splits, Exercises, Units, Notes, Alternatives ---
+    // --- Training: Splits, Übungen, Sätze bearbeiten/löschen, Ziele anpassen ---
     fun setActiveSplit(splitType: String) {
-        viewModelScope.launch {
-            dao.upsertProfile(profile.value.copy(activeSplit = splitType))
-        }
+        viewModelScope.launch { dao.upsertProfile(profile.value.copy(activeSplit = splitType)) }
     }
 
     fun toggleExerciseUnit(template: WorkoutTemplateEntity) {
         val nextUnit = if (template.unit == "kg") "lbs" else "kg"
         val nextStep = if (nextUnit == "lbs") 5.0f else 2.5f
-        viewModelScope.launch {
-            dao.updateTemplate(template.copy(unit = nextUnit, weightStep = nextStep))
-        }
+        viewModelScope.launch { dao.updateTemplate(template.copy(unit = nextUnit, weightStep = nextStep)) }
     }
 
     fun updateExerciseSetupNote(template: WorkoutTemplateEntity, note: String) {
+        viewModelScope.launch { dao.updateTemplate(template.copy(setupNote = note.trim())) }
+    }
+
+    fun updateTemplateTargets(template: WorkoutTemplateEntity, sets: Int, repMin: Int, repMax: Int) {
         viewModelScope.launch {
-            dao.updateTemplate(template.copy(setupNote = note.trim()))
+            dao.updateTemplate(
+                template.copy(
+                    targetSets = sets.coerceIn(1, 8),
+                    repMin = repMin.coerceIn(1, 30),
+                    repMax = repMax.coerceAtLeast(repMin).coerceIn(1, 35)
+                )
+            )
+            _statusBanner.value = "Ziel angepasst: ${sets}x $repMin–$repMax Wdh."
         }
     }
 
@@ -249,6 +354,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         equipment: String,
         unit: String,
         setupNote: String,
+        instructions: String,
         alsoAddToSplitDay: Triple<String, String, String>? = null
     ) {
         viewModelScope.launch {
@@ -260,7 +366,9 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                 defaultUnit = unit,
                 defaultWeightStep = step,
                 setupNote = setupNote.trim(),
-                isCustom = true
+                isCustom = true,
+                instructions = instructions.trim().ifBlank { SeedData.defaultInstructionsFor(name, muscleGroup) },
+                visualType = SeedData.visualTypeForMuscle(muscleGroup)
             )
             dao.insertExercise(ex)
             alsoAddToSplitDay?.let { (split, dayCode, dayTitle) ->
@@ -297,15 +405,85 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- Water & Caffeine ---
-    fun addWater(amountMl: Int) {
+    fun updateWorkoutSet(set: WorkoutSetEntity) {
         viewModelScope.launch {
-            dao.insertWater(WaterLogEntity(date = todayStr, amountMl = amountMl))
-            healthManager.writeHydrationMl(amountMl)
+            dao.updateWorkoutSet(set)
+            _statusBanner.value = "Satz aktualisiert"
         }
     }
 
-    fun addCaffeine(label: String, amountMg: Int, isBeforeNoon: Boolean, customHour: Int? = null) {
+    fun deleteWorkoutSet(set: WorkoutSetEntity) {
+        viewModelScope.launch {
+            dao.deleteWorkoutSet(set)
+            _statusBanner.value = "Satz gelöscht"
+        }
+    }
+
+    // --- Cardio ---
+    fun logCardio(
+        activityType: String,
+        durationMinutes: Int,
+        distanceKm: Float,
+        caloriesBurned: Int,
+        avgHeartRate: Int,
+        notes: String
+    ) {
+        viewModelScope.launch {
+            dao.insertCardioLog(
+                CardioLogEntity(
+                    date = todayStr,
+                    activityType = activityType,
+                    durationMinutes = durationMinutes,
+                    distanceKm = distanceKm,
+                    caloriesBurned = caloriesBurned,
+                    avgHeartRate = avgHeartRate,
+                    notes = notes.trim()
+                )
+            )
+            healthManager.writeWorkoutSession("APEX FIT Cardio – $activityType", durationMinutes.toLong(), isCardio = true)
+            _statusBanner.value = "Cardio '$activityType' ($durationMinutes Min.) gespeichert"
+        }
+    }
+
+    fun deleteCardio(log: CardioLogEntity) {
+        viewModelScope.launch { dao.deleteCardioLog(log) }
+    }
+
+    // --- Ausnahmen (Krank / Urlaub / Streak-Schutz) ---
+    fun setExceptionForDays(startDate: LocalDate, daysCount: Int, type: String, note: String) {
+        viewModelScope.launch {
+            val safeDays = daysCount.coerceIn(1, 30)
+            for (i in 0 until safeDays) {
+                val d = startDate.plusDays(i.toLong()).toString()
+                dao.upsertDayException(DayExceptionEntity(date = d, type = type, note = note.trim()))
+            }
+            val label = if (type == "SICK") "Krankheit" else "Urlaub"
+            _statusBanner.value = "$label für $safeDays Tag(e) eingetragen – Serie geschützt!"
+        }
+    }
+
+    fun removeException(date: String) {
+        viewModelScope.launch {
+            dao.deleteDayExceptionByDate(date)
+            _statusBanner.value = "Ausnahme entfernt"
+        }
+    }
+
+    // --- Water & Caffeine (datumsabhängig nutzbar) ---
+    fun addWater(amountMl: Int, date: String = _selectedNutritionDate.value.toString()) {
+        viewModelScope.launch {
+            dao.insertWater(WaterLogEntity(date = date, amountMl = amountMl))
+            if (date == todayStr) healthManager.writeHydrationMl(amountMl)
+        }
+    }
+
+    fun addCaffeine(
+        label: String,
+        amountMg: Int,
+        isBeforeNoon: Boolean,
+        date: String = _selectedNutritionDate.value.toString(),
+        customHour: Int? = null
+    ) {
         val now = LocalTime.now()
         val hour = customHour ?: if (isBeforeNoon) {
             if (now.hour < 12) now.hour else 9
@@ -316,7 +494,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             dao.insertCaffeine(
                 CaffeineLogEntity(
-                    date = todayStr,
+                    date = date,
                     label = label,
                     amountMg = amountMg,
                     hourOfDay = hour,
@@ -330,13 +508,17 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { dao.deleteCaffeine(log) }
     }
 
-    // --- Supplements ---
-    fun toggleSupplementCheck(supplementId: Long, currentlyChecked: Boolean) {
+    // --- Supplements (datumsabhängig nutzbar) ---
+    fun toggleSupplementCheck(
+        supplementId: Long,
+        currentlyChecked: Boolean,
+        date: String = _selectedNutritionDate.value.toString()
+    ) {
         viewModelScope.launch {
             if (currentlyChecked) {
-                dao.removeSupplementCheck(todayStr, supplementId)
+                dao.removeSupplementCheck(date, supplementId)
             } else {
-                dao.insertSupplementCheck(SupplementCheckEntity(date = todayStr, supplementId = supplementId))
+                dao.insertSupplementCheck(SupplementCheckEntity(date = date, supplementId = supplementId))
             }
         }
     }
@@ -372,7 +554,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- Nutrition, Copy Yesterday, Combo Meals, Saved Foods ---
+    // --- Nutrition, Mahlzeiten, Favoriten/Pin, Open Food Facts Suche, Chefkoch Import ---
     fun logFood(
         name: String,
         grams: Float,
@@ -381,19 +563,22 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         carbs: Float,
         fat: Float,
         source: String,
+        mealCategory: String = "SNACK",
+        date: String = _selectedNutritionDate.value.toString(),
         alsoSaveToLibrary: Boolean = false
     ) {
         viewModelScope.launch {
             dao.insertFoodLog(
                 FoodLogEntity(
-                    date = todayStr,
+                    date = date,
                     name = name,
                     grams = grams,
                     calories = calories,
                     protein = protein,
                     carbs = carbs,
                     fat = fat,
-                    source = source
+                    source = source,
+                    mealCategory = mealCategory
                 )
             )
             if (alsoSaveToLibrary && grams > 0f) {
@@ -409,25 +594,29 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
             }
-            healthManager.writeNutrition(name, calories, protein, carbs, fat)
-        }
-    }
-
-    fun copyYesterdayFoodLogs() {
-        viewModelScope.launch {
-            val yLogs = dao.getFoodLogsByDateOnce(yesterdayStr)
-            if (yLogs.isEmpty()) {
-                _statusBanner.value = "Für gestern sind keine Mahlzeiten gespeichert."
-            } else {
-                val copies = yLogs.map { it.copy(id = 0, date = todayStr, source = "COPY") }
-                dao.insertFoodLogs(copies)
-                _statusBanner.value = "${copies.size} Einträge von gestern kopiert!"
+            if (date == todayStr) {
+                healthManager.writeNutrition(name, calories, protein, carbs, fat)
             }
         }
     }
 
-    fun saveTodayAsComboMeal(comboName: String) {
-        val logs = todayFoodLogs.value
+    fun copyPreviousDayFoodLogs() {
+        viewModelScope.launch {
+            val targetDate = _selectedNutritionDate.value
+            val prevDateStr = targetDate.minusDays(1).toString()
+            val prevLogs = dao.getFoodLogsByDateOnce(prevDateStr)
+            if (prevLogs.isEmpty()) {
+                _statusBanner.value = "Am Vortag ($prevDateStr) sind keine Mahlzeiten gespeichert."
+            } else {
+                val copies = prevLogs.map { it.copy(id = 0, date = targetDate.toString(), source = "COPY") }
+                dao.insertFoodLogs(copies)
+                _statusBanner.value = "${copies.size} Einträge vom Vortag kopiert!"
+            }
+        }
+    }
+
+    fun saveSelectedDayAsComboMeal(comboName: String) {
+        val logs = selectedDateFoodLogs.value
         if (logs.isEmpty() || comboName.isBlank()) return
         viewModelScope.launch {
             dao.insertComboMeal(
@@ -445,12 +634,10 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun createComboMeal(meal: ComboMealEntity) {
-        viewModelScope.launch { dao.insertComboMeal(meal) }
-    }
-
-    fun deleteComboMeal(meal: ComboMealEntity) {
-        viewModelScope.launch { dao.deleteComboMeal(meal) }
+    fun toggleSavedFoodPin(food: SavedFoodEntity) {
+        viewModelScope.launch {
+            dao.updateSavedFood(food.copy(isPinned = !food.isPinned))
+        }
     }
 
     fun deleteFoodLog(log: FoodLogEntity) {
@@ -469,9 +656,24 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     fun addCustomRecipe(recipe: RecipeEntity) {
         viewModelScope.launch {
             dao.insertRecipe(recipe)
-            _statusBanner.value = "Rezept '${recipe.title}' angelegt"
+            _statusBanner.value = "Rezept '${recipe.title}' gespeichert"
         }
     }
+
+    fun importChefkochUrl(url: String) {
+        viewModelScope.launch {
+            _isLoadingExternal.value = true
+            val res = NutritionAiService.importRecipeFromUrl(url)
+            _isLoadingExternal.value = false
+            if (res == null) {
+                _statusBanner.value = "Rezept konnte nicht automatisch ausgelesen werden – prüfe den Link."
+            } else {
+                _importedRecipe.value = res
+            }
+        }
+    }
+
+    fun clearImportedRecipe() { _importedRecipe.value = null }
 
     fun addRecipeToShoppingList(recipe: RecipeEntity) {
         viewModelScope.launch {
@@ -498,16 +700,31 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- Barcode & AI Photo ---
+    // --- Barcode, Open Food Facts Search & AI Photo ---
     fun lookupBarcode(barcode: String) {
         viewModelScope.launch {
             _isLoadingExternal.value = true
-            _scannedProduct.value = NutritionAiService.fetchProductByBarcode(barcode)
+            val found = NutritionAiService.fetchProductByBarcode(barcode)
+            _scannedProduct.value = found
+            _isLoadingExternal.value = false
+            if (found == null) _statusBanner.value = "Barcode '$barcode' nicht bei Open Food Facts gefunden."
+        }
+    }
+
+    fun searchOnlineProducts(query: String) {
+        viewModelScope.launch {
+            _isLoadingExternal.value = true
+            _onlineSearchResults.value = NutritionAiService.searchOpenFoodFacts(query)
             _isLoadingExternal.value = false
         }
     }
 
+    fun clearOnlineSearch() { _onlineSearchResults.value = emptyList() }
     fun clearScannedProduct() { _scannedProduct.value = null }
+
+    fun selectScannedProduct(prod: ScannedProductResult) {
+        _scannedProduct.value = prod
+    }
 
     fun analyzeFoodPhoto(bitmap: Bitmap, hint: String) {
         viewModelScope.launch {

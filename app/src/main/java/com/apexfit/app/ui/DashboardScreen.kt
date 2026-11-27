@@ -1,82 +1,153 @@
 package com.apexfit.app.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.apexfit.app.data.*
-import com.apexfit.app.domain.CaffeineDecayCalculator
+import com.apexfit.app.domain.HabitStreakEngine
 import com.apexfit.app.health.HealthSummary
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
 @Composable
 fun TodayDashboardScreen(
     vm: ApexViewModel,
     profile: UserProfileEntity,
-    foodLogs: List<FoodLogEntity>,
-    waterLogs: List<WaterLogEntity>,
-    caffeineLogs: List<CaffeineLogEntity>,
-    supplements: List<SupplementItemEntity>,
-    supplementChecks: List<SupplementCheckEntity>,
+    todayFoodLogs: List<FoodLogEntity>,
+    recentFoodLogs: List<FoodLogEntity>,
+    todayWaterLogs: List<WaterLogEntity>,
+    allSets: List<WorkoutSetEntity>,
+    cardioLogs: List<CardioLogEntity>,
+    weightLogs: List<WeightLogEntity>,
+    dayExceptions: List<DayExceptionEntity>,
     healthSummary: HealthSummary,
-    onConnectHealth: () -> Unit
+    onConnectHealth: () -> Unit,
+    onNavigateToTab: (Int) -> Unit
 ) {
-    val totalKcal = foodLogs.sumOf { it.calories }
-    val totalProtein = foodLogs.sumOf { it.protein.toDouble() }.toFloat()
-    val totalCarbs = foodLogs.sumOf { it.carbs.toDouble() }.toFloat()
-    val totalFat = foodLogs.sumOf { it.fat.toDouble() }.toFloat()
+    val today = LocalDate.now()
+    val todayStr = today.toString()
 
-    val totalWaterMl = waterLogs.sumOf { it.amountMl }
-    val caffeineSummary = remember(caffeineLogs, profile.bedtimeHour, profile.bedtimeMinute) {
-        CaffeineDecayCalculator.evaluate(caffeineLogs, profile.bedtimeHour, profile.bedtimeMinute)
+    val totalKcalToday = todayFoodLogs.sumOf { it.calories }
+    val totalProteinToday = todayFoodLogs.sumOf { it.protein.toDouble() }.roundToInt()
+    val totalWaterMl = todayWaterLogs.sumOf { it.amountMl }
+
+    val streak = remember(allSets, cardioLogs, recentFoodLogs, todayWaterLogs, dayExceptions) {
+        HabitStreakEngine.calculateForgeStreak(allSets, cardioLogs, recentFoodLogs, todayWaterLogs, dayExceptions)
+    }
+    val last30Cells = remember(allSets, cardioLogs, recentFoodLogs, dayExceptions) {
+        HabitStreakEngine.buildLast30Days(allSets, cardioLogs, recentFoodLogs, dayExceptions)
     }
 
-    val caffeinePresets = remember {
-        listOf(
-            "Monster" to 160,
-            "Red Bull" to 80,
-            "Espresso" to 65
-        )
-    }
-    var selectedCaffeineSource by remember { mutableStateOf("Monster") }
-    var customCaffeineMg by remember { mutableStateOf("160") }
-    var selectedBefore12 by remember { mutableStateOf(true) }
+    val strengthDays30 = last30Cells.count { it.hasStrength }
+    val cardioDays30 = last30Cells.count { it.hasCardio }
+    val activeTrainingDays30 = last30Cells.count { it.hasStrength || it.hasCardio }
+    val latestWeight = weightLogs.firstOrNull()?.weightKg ?: profile.weightKg
+    val todayException = dayExceptions.firstOrNull { it.date == todayStr }
 
-    var showAddSuppDialog by remember { mutableStateOf(false) }
+    var showExceptionDialog by remember { mutableStateOf(false) }
+    var showQuickWeighDialog by remember { mutableStateOf(false) }
 
-    if (showAddSuppDialog) {
-        var sName by remember { mutableStateOf("") }
-        var sDose by remember { mutableStateOf("") }
+    if (showExceptionDialog) {
+        var exType by remember { mutableStateOf("SICK") }
+        var exDays by remember { mutableStateOf("1") }
+        var exNote by remember { mutableStateOf("") }
+
         AlertDialog(
-            onDismissRequest = { showAddSuppDialog = false },
-            title = { Text("Supplement hinzufügen") },
+            onDismissRequest = { showExceptionDialog = false },
+            containerColor = CardBg,
+            title = { Text("Ausnahme eintragen (Streak-Schutz)") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = sName, onValueChange = { sName = it }, label = { Text("Name (z. B. Zink)") })
-                    OutlinedTextField(value = sDose, onValueChange = { sDose = it }, label = { Text("Einnahme / Dosis") })
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Markiere Tage als Krankheit oder Urlaub. Deine Schmiede-Serie bleibt dadurch geschützt und der Coach pausiert Kalorien-Anpassungen.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedText
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = exType == "SICK",
+                            onClick = { exType = "SICK" },
+                            label = { Text("Krank") },
+                            leadingIcon = { Icon(Icons.Default.MedicalServices, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = exType == "VACATION",
+                            onClick = { exType = "VACATION" },
+                            label = { Text("Urlaub") },
+                            leadingIcon = { Icon(Icons.Default.BeachAccess, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    OutlinedTextField(
+                        value = exDays,
+                        onValueChange = { exDays = it },
+                        label = { Text("Dauer ab heute (Tage)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = exNote,
+                        onValueChange = { exNote = it },
+                        label = { Text("Notiz (optional, z. B. Erkältung)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             },
             confirmButton = {
                 Button(onClick = {
-                    if (sName.isNotBlank()) {
-                        vm.addSupplement(sName, sDose)
-                        showAddSuppDialog = false
+                    val d = exDays.toIntOrNull() ?: 1
+                    vm.setExceptionForDays(today, d, exType, exNote)
+                    showExceptionDialog = false
+                }) { Text("Schutz aktivieren") }
+            },
+            dismissButton = { TextButton(onClick = { showExceptionDialog = false }) { Text("Abbrechen") } }
+        )
+    }
+
+    if (showQuickWeighDialog) {
+        var wInput by remember { mutableStateOf(latestWeight.toString()) }
+        AlertDialog(
+            onDismissRequest = { showQuickWeighDialog = false },
+            containerColor = CardBg,
+            title = { Text("Schnell-Wiegen") },
+            text = {
+                OutlinedTextField(
+                    value = wInput,
+                    onValueChange = { wInput = it },
+                    label = { Text("Heutiges Gewicht (kg)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val w = wInput.replace(",", ".").toFloatOrNull()
+                    if (w != null && w > 30f) {
+                        vm.logWeight(w)
+                        showQuickWeighDialog = false
                     }
                 }) { Text("Speichern") }
             },
-            dismissButton = { TextButton(onClick = { showAddSuppDialog = false }) { Text("Abbrechen") } }
+            dismissButton = { TextButton(onClick = { showQuickWeighDialog = false }) { Text("Abbrechen") } }
         )
     }
 
@@ -84,239 +155,305 @@ fun TodayDashboardScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Kalorien & Makros
+        // 1. SCHMIEDEFEUER-STREAK-COUNTER (Eigener Ember-Tier-Counter + Ausnahme-Schild)
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(16.dp)) {
+            McCard(
+                borderColor = if (todayException != null) AccentBlue else AccentGreen
+            ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        val phaseLabel = when (profile.goalPhase) {
-                            "LEAN_BULK" -> "Lean Bulk"
-                            "CUT" -> "Cut"
-                            else -> "Erhalt"
-                        }
-                        Text("Tagesbilanz ($phaseLabel)", fontWeight = FontWeight.Bold)
-                        Text(
-                            "$totalKcal / ${profile.targetCalories} kcal",
-                            color = AccentGreen,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    LinearProgressIndicator(
-                        progress = { (totalKcal.toFloat() / profile.targetCalories.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(6.dp)),
-                        color = AccentGreen
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        MacroPill("Protein", "${totalProtein.roundToInt()}g / ${profile.targetProtein}g", AccentGreen)
-                        MacroPill("Carbs", "${totalCarbs.roundToInt()}g / ${profile.targetCarbs}g", AccentBlue)
-                        MacroPill("Fett", "${totalFat.roundToInt()}g / ${profile.targetFat}g", AccentAmber)
-                    }
-                }
-            }
-        }
-
-        // 2. Health Connect Sync
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Health Connect Sync", fontWeight = FontWeight.Bold)
-                        if (!healthSummary.hasPermissions) {
-                            Button(onClick = onConnectHealth) { Text("Verbinden") }
-                        } else {
-                            TextButton(onClick = { vm.refreshHealthConnect() }) { Text("Sync") }
-                        }
-                    }
-                    Text(healthSummary.statusMessage, style = MaterialTheme.typography.bodySmall, color = Color.LightGray)
-                    if (healthSummary.hasPermissions) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Schritte: ${healthSummary.todaySteps}", fontWeight = FontWeight.SemiBold)
-                            Text("Aktiv: ${healthSummary.activeCaloriesKcal} kcal", fontWeight = FontWeight.SemiBold)
-                            healthSummary.latestWeightKg?.let {
-                                Text("Gewicht: ${"%.1f".format(it)} kg", fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Wassertracker
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Wassertracker", fontWeight = FontWeight.Bold)
-                        Text(
-                            "${"%.2f".format(totalWaterMl / 1000f)} L / ${"%.2f".format(profile.waterGoalMl / 1000f)} L",
-                            color = AccentBlue,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    LinearProgressIndicator(
-                        progress = { (totalWaterMl.toFloat() / profile.waterGoalMl.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(6.dp)),
-                        color = AccentBlue
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(250, 500, 750).forEach { ml ->
-                            FilledTonalButton(onClick = { vm.addWater(ml) }, modifier = Modifier.weight(1f)) {
-                                Text("+${ml} ml")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Koffein-Tracker (Vor 12 / Nach 12 + Monster / Red Bull / Espresso)
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Koffein (Vor / Nach 12:00)", fontWeight = FontWeight.Bold)
-                        Text(
-                            "${caffeineSummary.totalMg} / ${profile.caffeineLimitMg} mg",
-                            color = if (caffeineSummary.totalMg > profile.caffeineLimitMg) AccentRed else AccentAmber,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Surface(color = SurfaceAlt, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text("VOR 12:00 UHR", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
-                                Text("${caffeineSummary.beforeNoonMg} mg", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        Surface(color = SurfaceAlt, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text("NACH 12:00 UHR", style = MaterialTheme.typography.labelSmall, color = AccentAmber)
-                                Text("${caffeineSummary.afterNoonMg} mg", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-
-                    // Schlaf-Abbaukurve (5h Halbwertszeit)
-                    val bedStr = "%02d:%02d".format(profile.bedtimeHour, profile.bedtimeMinute)
-                    Surface(
-                        color = Color(caffeineSummary.sleepStatusColorHex).copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(Modifier.padding(10.dp)) {
-                            Text(
-                                "Aktiv zur Schlafenszeit ($bedStr Uhr): ca. ${caffeineSummary.remainingAtBedtimeMg} mg",
-                                fontWeight = FontWeight.Bold,
-                                color = Color(caffeineSummary.sleepStatusColorHex),
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            Text(caffeineSummary.sleepStatusLabel, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = selectedBefore12, onClick = { selectedBefore12 = true }, label = { Text("Vor 12:00") })
-                        FilterChip(selected = !selectedBefore12, onClick = { selectedBefore12 = false }, label = { Text("Nach 12:00") })
-                    }
-
-                    Text("Getränk wählen:", style = MaterialTheme.typography.labelMedium, color = Color.LightGray)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        caffeinePresets.forEach { (drinkName, defaultMg) ->
-                            val isSelected = selectedCaffeineSource == drinkName
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = {
-                                    selectedCaffeineSource = drinkName
-                                    customCaffeineMg = defaultMg.toString()
-                                },
-                                label = { Text(drinkName, maxLines = 1) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = customCaffeineMg,
-                            onValueChange = { customCaffeineMg = it },
-                            label = { Text("mg ($selectedCaffeineSource)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
-                        )
-                        Button(
-                            onClick = {
-                                val mg = customCaffeineMg.toIntOrNull() ?: 0
-                                if (mg > 0) vm.addCaffeine(selectedCaffeineSource, mg, selectedBefore12)
-                            }
-                        ) {
-                            Text("+ Loggen")
-                        }
-                    }
-
-                    caffeineLogs.forEach { entry ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val slotTag = if (entry.hourOfDay < 12) "Vor 12" else "Nach 12"
-                            val timeTag = "%02d:%02d".format(entry.hourOfDay, entry.minuteOfDay)
-                            Text("• ${entry.label}: ${entry.amountMg} mg ($slotTag, $timeTag)", style = MaterialTheme.typography.bodySmall)
-                            IconButton(onClick = { vm.deleteCaffeine(entry) }, modifier = Modifier.size(24.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 5. Supplement-Checkliste (1-Klick täglich)
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Supplement-Checkliste", fontWeight = FontWeight.Bold)
-                        IconButton(onClick = { showAddSuppDialog = true }) {
-                            Icon(Icons.Default.Add, contentDescription = "Supplement hinzufügen")
-                        }
-                    }
-                    supplements.forEach { supp ->
-                        val isChecked = supplementChecks.any { it.supplementId == supp.id }
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Checkbox(
-                                    checked = isChecked,
-                                    onCheckedChange = { vm.toggleSupplementCheck(supp.id, isChecked) }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Surface(
+                                color = AccentGreen.copy(alpha = 0.22f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.5.dp, AccentGreen)
+                            ) {
+                                Icon(
+                                    imageVector = if (todayException != null) Icons.Default.Shield else Icons.Default.LocalFireDepartment,
+                                    contentDescription = null,
+                                    tint = if (todayException != null) AccentBlue else AccentGreen,
+                                    modifier = Modifier.padding(10.dp).size(28.dp)
                                 )
-                                Column {
-                                    Text(supp.name, fontWeight = FontWeight.SemiBold)
-                                    if (supp.dosage.isNotBlank()) {
-                                        Text(supp.dosage, style = MaterialTheme.typography.bodySmall, color = Color.LightGray)
+                            }
+                            Column {
+                                Text(
+                                    "${streak.tierBadge} • ${streak.tierName}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AccentGreen,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    "${streak.streakDays} Tage aktiv",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = OnBgColor
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = { showExceptionDialog = true },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Ausnahme", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+
+                    val tierProgress = (streak.streakDays.toFloat() / streak.nextTierDays.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    McXpBar(progress = tierProgress, color = AccentGreen, height = 11.dp, segments = 10)
+
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            when {
+                                todayException != null -> {
+                                    val lbl = if (todayException.type == "SICK") "Krank-Schild aktiv" else "Urlaubs-Schild aktiv"
+                                    "$lbl – Serie geschützt"
+                                }
+                                streak.activeToday -> "Heute bereits aktiv gewesen ✓"
+                                else -> "Logge Essen, Wasser oder Training für heute!"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (todayException != null) AccentBlue else MutedText
+                        )
+                        Text(
+                            "Ziel: ${streak.nextTierDays}d",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AccentGreen
+                        )
+                    }
+
+                    if (todayException != null) {
+                        McSlot(
+                            containerColor = AccentBlue.copy(alpha = 0.14f),
+                            borderColor = AccentBlue.copy(alpha = 0.55f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "${if (todayException.type == "SICK") "Krank" else "Urlaub"} heute" +
+                                        if (todayException.note.isNotBlank()) " (${todayException.note})" else "",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = AccentBlue
+                                )
+                                TextButton(onClick = { vm.removeException(todayStr) }) {
+                                    Text("Aufheben", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. GEWOHNHEITEN-GRID (Schritte, Kalorien heute, Weigh-In, Trainings 30 Tage)
+        item {
+            Text("Deine Gewohnheiten", style = MaterialTheme.typography.titleSmall, color = MutedText)
+            Spacer(Modifier.height(6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Schritte
+                    McCard(modifier = Modifier.weight(1f)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Schritte", style = MaterialTheme.typography.labelMedium, color = MutedText)
+                                Icon(Icons.Default.DirectionsRun, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(18.dp))
+                            }
+                            Text(
+                                if (healthSummary.hasPermissions) "${healthSummary.todaySteps}" else "Sync nötig",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = AccentBlue
+                            )
+                            McXpBar(
+                                progress = (healthSummary.todaySteps / 8000f),
+                                color = AccentBlue,
+                                height = 8.dp,
+                                segments = 8
+                            )
+                            Text(
+                                if (healthSummary.hasPermissions) "Ziel: 8.000 • ${healthSummary.activeCaloriesKcal} kcal aktiv" else "Oben Health verbinden",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedText
+                            )
+                        }
+                    }
+
+                    // Kalorien heute
+                    McCard(modifier = Modifier.weight(1f)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Kalorien heute", style = MaterialTheme.typography.labelMedium, color = MutedText)
+                                Icon(Icons.Default.Restaurant, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(18.dp))
+                            }
+                            Text(
+                                "$totalKcalToday",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = AccentGreen
+                            )
+                            McXpBar(
+                                progress = (totalKcalToday.toFloat() / profile.targetCalories.coerceAtLeast(1)),
+                                color = AccentGreen,
+                                height = 8.dp,
+                                segments = 8
+                            )
+                            Text(
+                                "von ${profile.targetCalories} kcal • ${totalProteinToday}g P",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedText
+                            )
+                        }
+                    }
+                }
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Weigh-Ins
+                    McCard(modifier = Modifier.weight(1f)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Weigh-In", style = MaterialTheme.typography.labelMedium, color = MutedText)
+                                Icon(Icons.Default.Scale, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(18.dp))
+                            }
+                            Text(
+                                "${"%.1f".format(latestWeight)} kg",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = AccentAmber
+                            )
+                            Text(
+                                "${weightLogs.size} Einträge gesamt",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedText
+                            )
+                            FilledTonalButton(
+                                onClick = { showQuickWeighDialog = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(vertical = 4.dp)
+                            ) {
+                                Text("Wiegen +", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+
+                    // Trainings 30 Tage
+                    McCard(modifier = Modifier.weight(1f)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("30 Tage Aktiv", style = MaterialTheme.typography.labelMedium, color = MutedText)
+                                Icon(Icons.Default.FitnessCenter, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(18.dp))
+                            }
+                            Text(
+                                "$activeTrainingDays30 Tage",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = OnBgColor
+                            )
+                            Text(
+                                "Kraft: $strengthDays30 • Cardio: $cardioDays30",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AccentGreen
+                            )
+                            Text(
+                                "Wasser heute: ${"%.1f".format(totalWaterMl / 1000f)} L",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedText
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. 30-TAGE TRAININGS- & GEWOHNHEITEN-HEATMAP
+        item {
+            McCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Letzte 30 Tage (Aktivität)", style = MaterialTheme.typography.titleSmall)
+                        Text("${last30Cells.count { it.hasStrength || it.hasCardio || it.hasNutrition }}/30", style = MaterialTheme.typography.labelMedium, color = AccentGreen)
+                    }
+
+                    // 3 Reihen à 10 Tage
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        last30Cells.chunked(10).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                row.forEach { cell ->
+                                    val cellColor = when {
+                                        cell.exceptionType != null -> AccentBlue.copy(alpha = 0.65f)
+                                        cell.hasStrength && cell.hasCardio -> AccentGreen
+                                        cell.hasStrength -> AccentGreen.copy(alpha = 0.85f)
+                                        cell.hasCardio -> AccentBlue
+                                        cell.hasNutrition -> AccentAmber.copy(alpha = 0.45f)
+                                        else -> DarkBg
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(1f)
+                                            .background(cellColor, RoundedCornerShape(4.dp))
+                                            .border(
+                                                width = if (cell.date == today) 1.8.dp else 1.dp,
+                                                color = if (cell.date == today) OnBgColor else CardBorder.copy(alpha = 0.4f),
+                                                shape = RoundedCornerShape(4.dp)
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = cell.date.dayOfMonth.toString(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = if (cell.hasStrength || cell.hasCardio || cell.exceptionType != null) Color(0xFF120E0C) else MutedText
+                                        )
                                     }
                                 }
                             }
-                            IconButton(onClick = { vm.deleteSupplement(supp) }, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                            }
+                        }
+                    }
+
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        LegendDot(AccentGreen, "Kraft")
+                        LegendDot(AccentBlue, "Cardio/Schild")
+                        LegendDot(AccentAmber.copy(alpha = 0.65f), "Essen")
+                        LegendDot(DarkBg, "Offen")
+                    }
+                }
+            }
+        }
+
+        // 4. Schnellzugriff & Health Connect Status
+        item {
+            McCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Health Connect", style = MaterialTheme.typography.titleSmall)
+                            Text(healthSummary.statusMessage, style = MaterialTheme.typography.bodySmall, color = MutedText)
+                        }
+                        if (!healthSummary.hasPermissions) {
+                            Button(onClick = onConnectHealth) { Text("Verbinden") }
+                        } else {
+                            OutlinedButton(onClick = { vm.refreshHealthConnect() }) { Text("Sync") }
+                        }
+                    }
+
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(onClick = { onNavigateToTab(1) }, modifier = Modifier.weight(1f)) {
+                            Text("Training", style = MaterialTheme.typography.labelMedium)
+                        }
+                        FilledTonalButton(onClick = { onNavigateToTab(2) }, modifier = Modifier.weight(1f)) {
+                            Text("Cardio", style = MaterialTheme.typography.labelMedium)
+                        }
+                        Button(onClick = { onNavigateToTab(3) }, modifier = Modifier.weight(1f)) {
+                            Text("Essen +", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -326,9 +463,14 @@ fun TodayDashboardScreen(
 }
 
 @Composable
-fun MacroPill(title: String, value: String, color: Color) {
-    Column {
-        Text(title, style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
-        Text(value, fontWeight = FontWeight.Bold, color = color, style = MaterialTheme.typography.bodyMedium)
+private fun LegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .background(color, RoundedCornerShape(2.dp))
+                .border(1.dp, CardBorder.copy(alpha = 0.5f), RoundedCornerShape(2.dp))
+        )
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MutedText)
     }
 }

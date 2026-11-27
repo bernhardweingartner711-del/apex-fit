@@ -16,6 +16,9 @@ interface ApexDao {
     @Query("SELECT * FROM exercise_catalog ORDER BY muscleGroup ASC, name ASC")
     fun observeExerciseCatalog(): Flow<List<ExerciseCatalogEntity>>
 
+    @Query("SELECT * FROM exercise_catalog")
+    suspend fun getCatalogOnce(): List<ExerciseCatalogEntity>
+
     @Query("SELECT COUNT(*) FROM exercise_catalog")
     suspend fun countCatalog(): Int
 
@@ -24,6 +27,9 @@ interface ApexDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertExercise(ex: ExerciseCatalogEntity)
+
+    @Update
+    suspend fun updateExercise(ex: ExerciseCatalogEntity)
 
     // Workout Templates
     @Query("SELECT * FROM workout_templates ORDER BY splitType ASC, dayCode ASC, orderIndex ASC")
@@ -51,6 +57,9 @@ interface ApexDao {
     @Insert
     suspend fun insertWorkoutSet(set: WorkoutSetEntity)
 
+    @Update
+    suspend fun updateWorkoutSet(set: WorkoutSetEntity)
+
     @Delete
     suspend fun deleteWorkoutSet(set: WorkoutSetEntity)
 
@@ -61,7 +70,7 @@ interface ApexDao {
     @Query("SELECT * FROM food_logs WHERE date = :date")
     suspend fun getFoodLogsByDateOnce(date: String): List<FoodLogEntity>
 
-    @Query("SELECT * FROM food_logs ORDER BY id DESC LIMIT 200")
+    @Query("SELECT * FROM food_logs ORDER BY date DESC, id DESC LIMIT 500")
     fun observeRecentFoodLogs(): Flow<List<FoodLogEntity>>
 
     @Insert
@@ -73,12 +82,15 @@ interface ApexDao {
     @Delete
     suspend fun deleteFoodLog(log: FoodLogEntity)
 
-    // Saved Foods
-    @Query("SELECT * FROM saved_foods ORDER BY name ASC")
+    // Saved Foods (Pinned first!)
+    @Query("SELECT * FROM saved_foods ORDER BY isPinned DESC, name ASC")
     fun observeSavedFoods(): Flow<List<SavedFoodEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSavedFood(food: SavedFoodEntity)
+
+    @Update
+    suspend fun updateSavedFood(food: SavedFoodEntity)
 
     @Delete
     suspend fun deleteSavedFood(food: SavedFoodEntity)
@@ -96,6 +108,9 @@ interface ApexDao {
     // Recipes
     @Query("SELECT * FROM recipes ORDER BY id ASC")
     fun observeRecipes(): Flow<List<RecipeEntity>>
+
+    @Query("SELECT * FROM recipes")
+    suspend fun getRecipesOnce(): List<RecipeEntity>
 
     @Query("SELECT COUNT(*) FROM recipes")
     suspend fun countRecipes(): Int
@@ -128,6 +143,9 @@ interface ApexDao {
     // Water
     @Query("SELECT * FROM water_logs WHERE date = :date ORDER BY timestampMillis DESC")
     fun observeWaterByDate(date: String): Flow<List<WaterLogEntity>>
+
+    @Query("SELECT * FROM water_logs WHERE date = :date")
+    suspend fun getWaterByDateOnce(date: String): List<WaterLogEntity>
 
     @Insert
     suspend fun insertWater(log: WaterLogEntity)
@@ -179,4 +197,24 @@ interface ApexDao {
 
     @Query("DELETE FROM supplement_checks WHERE date = :date AND supplementId = :supplementId")
     suspend fun removeSupplementCheck(date: String, supplementId: Long)
+
+    // Cardio Logs
+    @Query("SELECT * FROM cardio_logs ORDER BY date DESC, timestampMillis DESC")
+    fun observeCardioLogs(): Flow<List<CardioLogEntity>>
+
+    @Insert
+    suspend fun insertCardioLog(log: CardioLogEntity)
+
+    @Delete
+    suspend fun deleteCardioLog(log: CardioLogEntity)
+
+    // Day Exceptions (Sick / Vacation / Shield)
+    @Query("SELECT * FROM day_exceptions ORDER BY date DESC")
+    fun observeDayExceptions(): Flow<List<DayExceptionEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDayException(ex: DayExceptionEntity)
+
+    @Query("DELETE FROM day_exceptions WHERE date = :date")
+    suspend fun deleteDayExceptionByDate(date: String)
 }

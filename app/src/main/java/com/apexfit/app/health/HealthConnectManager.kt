@@ -158,11 +158,11 @@ class HealthConnectManager(private val context: Context) {
         }
     }
 
-    suspend fun writeWorkoutSession(title: String, durationMinutes: Long = 55L) {
+    suspend fun writeWorkoutSession(title: String, durationMinutes: Long = 55L, isCardio: Boolean = false) {
         val client = getClientOrNull() ?: return
         if (!hasAllPermissions()) return
         val end = Instant.now()
-        val start = end.minusSeconds(durationMinutes * 60)
+        val start = end.minusSeconds(durationMinutes.coerceAtLeast(1L) * 60)
         runCatching {
             client.insertRecords(
                 listOf(
@@ -171,7 +171,11 @@ class HealthConnectManager(private val context: Context) {
                         startZoneOffset = null,
                         endTime = end,
                         endZoneOffset = null,
-                        exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING,
+                        exerciseType = if (isCardio) {
+                            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING
+                        } else {
+                            ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING
+                        },
                         title = title
                     )
                 )

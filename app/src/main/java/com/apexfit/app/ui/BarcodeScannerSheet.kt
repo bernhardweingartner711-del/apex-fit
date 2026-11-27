@@ -65,7 +65,7 @@ fun BarcodeScannerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(220.dp)
-                            .clip(RoundedCornerShape(12.dp)),
+                            .clip(RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         AndroidView(

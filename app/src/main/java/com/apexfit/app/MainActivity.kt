@@ -37,9 +37,9 @@ class MainActivity : ComponentActivity() {
             val palette = ApexThemeState.current
             val darkColors = darkColorScheme(
                 primary = palette.accentGreen,
-                onPrimary = Color(0xFF09090B),
+                onPrimary = Color(0xFF140F0C),
                 secondary = palette.accentBlue,
-                onSecondary = Color(0xFF09090B),
+                onSecondary = Color(0xFF140F0C),
                 background = palette.darkBg,
                 surface = palette.cardBg,
                 surfaceVariant = palette.surfaceAlt,
@@ -69,19 +69,25 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
     var showThemePicker by remember { mutableStateOf(false) }
 
     val profile by vm.profile.collectAsState()
-    val foodLogs by vm.todayFoodLogs.collectAsState()
+    val selectedDate by vm.selectedNutritionDate.collectAsState()
+    val todayFoodLogs by vm.todayFoodLogs.collectAsState()
+    val recentFoodLogs by vm.recentFoodLogs.collectAsState()
+    val selectedDateFoodLogs by vm.selectedDateFoodLogs.collectAsState()
+    val selectedDateWaterLogs by vm.selectedDateWaterLogs.collectAsState()
+    val selectedDateCaffeineLogs by vm.selectedDateCaffeineLogs.collectAsState()
+    val selectedDateSuppChecks by vm.selectedDateSupplementChecks.collectAsState()
+    val todayWaterLogs by vm.todayWaterLogs.collectAsState()
     val savedFoods by vm.savedFoods.collectAsState()
     val comboMeals by vm.comboMeals.collectAsState()
     val recipes by vm.recipes.collectAsState()
     val shoppingList by vm.shoppingList.collectAsState()
-    val waterLogs by vm.todayWaterLogs.collectAsState()
-    val caffeineLogs by vm.todayCaffeineLogs.collectAsState()
     val templates by vm.workoutTemplates.collectAsState()
     val catalog by vm.exerciseCatalog.collectAsState()
     val allSets by vm.allWorkoutSets.collectAsState()
+    val cardioLogs by vm.cardioLogs.collectAsState()
     val weightLogs by vm.weightLogs.collectAsState()
     val supplements by vm.supplements.collectAsState()
-    val supplementChecks by vm.todaySupplementChecks.collectAsState()
+    val dayExceptions by vm.dayExceptions.collectAsState()
     val healthSummary by vm.healthSummary.collectAsState()
     val restTimer by vm.restTimer.collectAsState()
     val statusBanner by vm.statusBanner.collectAsState()
@@ -114,76 +120,52 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
     if (showThemePicker) {
         AlertDialog(
             onDismissRequest = { showThemePicker = false },
-            shape = RoundedCornerShape(4.dp),
+            shape = RoundedCornerShape(10.dp),
             containerColor = CardBg,
-            title = {
-                Text("Optik wählen", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-            },
+            title = { Text("Warme Optik wählen", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ApexThemeId.entries.forEach { theme ->
                         val isSelected = ApexThemeState.activeTheme == theme
                         val p = theme.palette
                         Surface(
-                            shape = RoundedCornerShape(4.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = p.cardBg,
                             border = BorderStroke(
                                 width = if (isSelected) 2.dp else 1.dp,
                                 color = if (isSelected) p.accentGreen else p.cardBorder.copy(alpha = 0.7f)
                             ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    ApexThemeState.select(context, theme)
-                                    showThemePicker = false
-                                }
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                ApexThemeState.select(context, theme)
+                                showThemePicker = false
+                            }
                         ) {
                             Row(
                                 modifier = Modifier.padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                // Farb-Vorschau-Blöcke
                                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Box(Modifier.size(12.dp).background(p.accentGreen).border(1.dp, p.darkBg))
-                                        Box(Modifier.size(12.dp).background(p.accentBlue).border(1.dp, p.darkBg))
+                                        Box(Modifier.size(12.dp).background(p.accentGreen, RoundedCornerShape(2.dp)).border(1.dp, p.darkBg))
+                                        Box(Modifier.size(12.dp).background(p.accentBlue, RoundedCornerShape(2.dp)).border(1.dp, p.darkBg))
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Box(Modifier.size(12.dp).background(p.cardBorder).border(1.dp, p.darkBg))
-                                        Box(Modifier.size(12.dp).background(p.accentAmber).border(1.dp, p.darkBg))
+                                        Box(Modifier.size(12.dp).background(p.cardBorder, RoundedCornerShape(2.dp)).border(1.dp, p.darkBg))
+                                        Box(Modifier.size(12.dp).background(p.accentAmber, RoundedCornerShape(2.dp)).border(1.dp, p.darkBg))
                                     }
                                 }
                                 Column(Modifier.weight(1f)) {
-                                    Text(
-                                        theme.displayName,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isSelected) p.accentGreen else p.onBg,
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
-                                    Text(
-                                        theme.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = p.mutedText
-                                    )
+                                    Text(theme.displayName, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = if (isSelected) p.accentGreen else p.onBg, style = MaterialTheme.typography.labelLarge)
+                                    Text(theme.subtitle, style = MaterialTheme.typography.bodySmall, color = p.mutedText)
                                 }
-                                if (isSelected) {
-                                    Icon(
-                                        Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = p.accentGreen,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
+                                if (isSelected) Icon(Icons.Default.Check, contentDescription = null, tint = p.accentGreen, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showThemePicker = false }) { Text("Schließen") }
-            }
+            confirmButton = { TextButton(onClick = { showThemePicker = false }) { Text("Schließen") } }
         )
     }
 
@@ -195,12 +177,7 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                 TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "APEX FIT",
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = AccentGreen
-                            )
+                            Text("APEX FIT", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen)
                             Spacer(Modifier.width(8.dp))
                             AssistChip(
                                 onClick = {
@@ -210,32 +187,15 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                                         vm.refreshHealthConnect()
                                     }
                                 },
-                                label = {
-                                    Text(
-                                        if (healthSummary.hasPermissions) "HC ✓" else "Health",
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                }
+                                label = { Text(if (healthSummary.hasPermissions) "HC ✓" else "Health", style = MaterialTheme.typography.labelSmall) }
                             )
                         }
                     },
                     actions = {
                         AssistChip(
                             onClick = { showThemePicker = true },
-                            leadingIcon = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .background(AccentGreen)
-                                        .border(1.dp, CardBorder)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    ApexThemeState.activeTheme.shortName,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            },
+                            leadingIcon = { Box(Modifier.size(10.dp).background(AccentGreen, RoundedCornerShape(2.dp)).border(1.dp, CardBorder)) },
+                            label = { Text(ApexThemeState.activeTheme.shortName, style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.padding(end = 8.dp)
                         )
                     },
@@ -263,14 +223,14 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                     NavigationBarItem(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        icon = { Icon(Icons.Default.Restaurant, contentDescription = null) },
-                        label = { Text("Essen") }
+                        icon = { Icon(Icons.Default.DirectionsRun, contentDescription = null) },
+                        label = { Text("Cardio") }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 3,
                         onClick = { selectedTab = 3 },
-                        icon = { Icon(Icons.Default.MenuBook, contentDescription = null) },
-                        label = { Text("Rezepte") }
+                        icon = { Icon(Icons.Default.Restaurant, contentDescription = null) },
+                        label = { Text("Essen") }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 4,
@@ -287,13 +247,16 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                 0 -> TodayDashboardScreen(
                     vm = vm,
                     profile = profile,
-                    foodLogs = foodLogs,
-                    waterLogs = waterLogs,
-                    caffeineLogs = caffeineLogs,
-                    supplements = supplements,
-                    supplementChecks = supplementChecks,
+                    todayFoodLogs = todayFoodLogs,
+                    recentFoodLogs = recentFoodLogs,
+                    todayWaterLogs = todayWaterLogs,
+                    allSets = allSets,
+                    cardioLogs = cardioLogs,
+                    weightLogs = weightLogs,
+                    dayExceptions = dayExceptions,
                     healthSummary = healthSummary,
-                    onConnectHealth = { healthPermLauncher.launch(vm.healthManager.requiredPermissions) }
+                    onConnectHealth = { healthPermLauncher.launch(vm.healthManager.requiredPermissions) },
+                    onNavigateToTab = { selectedTab = it }
                 )
                 1 -> TrainingOverloadScreen(
                     vm = vm,
@@ -303,21 +266,31 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                     allSets = allSets,
                     restTimer = restTimer
                 )
-                2 -> NutritionTrackerScreen(
+                2 -> CardioScreen(
                     vm = vm,
-                    foodLogs = foodLogs,
-                    savedFoods = savedFoods,
-                    comboMeals = comboMeals
+                    profile = profile,
+                    cardioLogs = cardioLogs
                 )
-                3 -> RecipesAndShoppingScreen(
+                3 -> NutritionHubScreen(
                     vm = vm,
+                    profile = profile,
+                    selectedDate = selectedDate,
+                    foodLogs = selectedDateFoodLogs,
+                    waterLogs = selectedDateWaterLogs,
+                    caffeineLogs = selectedDateCaffeineLogs,
+                    supplements = supplements,
+                    supplementChecks = selectedDateSuppChecks,
+                    savedFoods = savedFoods,
+                    comboMeals = comboMeals,
                     recipes = recipes,
                     shoppingList = shoppingList
                 )
                 4 -> CoachCalculatorScreen(
                     vm = vm,
                     profile = profile,
-                    weightLogs = weightLogs
+                    weightLogs = weightLogs,
+                    allSets = allSets,
+                    dayExceptions = dayExceptions
                 )
             }
         }
