@@ -45,16 +45,17 @@ fun NutritionHubScreen(
     recipes: List<RecipeEntity>,
     shoppingList: List<ShoppingItemEntity>
 ) {
-    var subTab by remember { mutableIntStateOf(0) } // 0=Tracker, 1=Rezepte, 2=Einkauf
+    var subTab by remember { mutableIntStateOf(0) } // 0=Essen, 1=Rezepte, 2=Meal-Prep €, 3=Einkauf
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text("Essen") }, modifier = Modifier.weight(1f))
-            FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text("Rezepte (${recipes.size})") }, modifier = Modifier.weight(1.2f))
-            FilterChip(selected = subTab == 2, onClick = { subTab = 2 }, label = { Text("Einkauf (${shoppingList.count { !it.isChecked }})") }, modifier = Modifier.weight(1.1f))
+            item { FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text("Essen") }) }
+            item { FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text("Rezepte (${recipes.size})") }) }
+            item { FilterChip(selected = subTab == 2, onClick = { subTab = 2 }, label = { Text("Meal-Prep €") }) }
+            item { FilterChip(selected = subTab == 3, onClick = { subTab = 3 }, label = { Text("Einkauf (${shoppingList.count { !it.isChecked }})") }) }
         }
 
         when (subTab) {
@@ -76,7 +77,8 @@ fun NutritionHubScreen(
                 shoppingList = shoppingList,
                 showShoppingOnly = false
             )
-            2 -> RecipesAndShoppingScreen(
+            2 -> MealPrepBudgetScreen(vm = vm)
+            3 -> RecipesAndShoppingScreen(
                 vm = vm,
                 recipes = recipes,
                 shoppingList = shoppingList,
@@ -122,7 +124,6 @@ private fun NutritionTrackerContent(
     var showAddSuppDialog by remember { mutableStateOf(false) }
     var photoHint by remember { mutableStateOf("") }
 
-    // Koffein States (direkt im Essen-Tab integriert!)
     val caffeinePresets = remember { listOf("Monster" to 160, "Red Bull" to 80, "Espresso" to 65) }
     var selectedCaffeineSource by remember { mutableStateOf("Monster") }
     var customCaffeineMg by remember { mutableStateOf("160") }
@@ -164,7 +165,6 @@ private fun NutritionTrackerContent(
         )
     }
 
-    // Gescanntes / Online gefundenes Produkt Dialog
     scannedProduct?.let { prod ->
         var gramsStr by remember { mutableStateOf("100") }
         var saveToLib by remember { mutableStateOf(true) }
@@ -213,7 +213,6 @@ private fun NutritionTrackerContent(
         )
     }
 
-    // KI-Foto Dialog
     photoEstimate?.let { est ->
         var name by remember { mutableStateOf(est.mealName) }
         var kcal by remember { mutableStateOf(est.calories.toString()) }
@@ -259,7 +258,6 @@ private fun NutritionTrackerContent(
         )
     }
 
-    // Direkte manuelle Makro-Schnelleingabe (v2.1!)
     if (showQuickMacroDialog) {
         var qName by remember { mutableStateOf("") }
         var qKcal by remember { mutableStateOf("") }
@@ -311,7 +309,6 @@ private fun NutritionTrackerContent(
         )
     }
 
-    // Smart-Dialog: Lebensmittel/Online-Suche/Favoriten zu gewählter Mahlzeit hinzufügen
     if (showAddToMealDialog) {
         var searchQuery by remember { mutableStateOf("") }
         val mealTitle = SeedData.mealCategories.firstOrNull { it.first == activeMealCategory }?.second ?: "Mahlzeit"
@@ -585,7 +582,6 @@ private fun NutritionTrackerContent(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. DATUMS-UMSCHALTER (< Heute >)
         item {
             McCard {
                 Row(
@@ -606,7 +602,6 @@ private fun NutritionTrackerContent(
             }
         }
 
-        // 2. GANZ OBEN: MCI-STYLE ZIEL-SLIDER-HUD (Kalorien, Protein, Carbs, Fett)
         item {
             McCard(borderColor = AccentGreen) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -632,7 +627,6 @@ private fun NutritionTrackerContent(
                     MacroGoalSliderRow("Kohlenhydrate", totalCarbs, profile.targetCarbs.toFloat(), "g", AccentBlue)
                     MacroGoalSliderRow("Fett", totalFat, profile.targetFat.toFloat(), "g", CardBorder)
 
-                    // Schnellaktionen direkt unterm HUD
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = { showScanner = true }, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.weight(1f)) {
                             Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -653,7 +647,6 @@ private fun NutritionTrackerContent(
             }
         }
 
-        // 3. ANGEHEFTETE FAVORITEN (1-Klick-Tracken z. B. fürs tägliche Frühstück)
         val pinnedFoods = savedFoods.filter { it.isPinned }
         if (pinnedFoods.isNotEmpty()) {
             item {
@@ -691,7 +684,6 @@ private fun NutritionTrackerContent(
             }
         }
 
-        // 4. MAHLZEITEN WIE BEI MCI (Frühstück, Mittag, Abend, Snack, Pre-Workout)
         items(SeedData.mealCategories, key = { it.first }) { (catCode, catLabel) ->
             val mealLogs = foodLogs.filter { it.mealCategory == catCode }
             val mealKcal = mealLogs.sumOf { it.calories }
@@ -754,7 +746,6 @@ private fun NutritionTrackerContent(
             }
         }
 
-        // 5. WASSERTRACKER DIREKT IM ESSEN-TAB
         item {
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -782,7 +773,6 @@ private fun NutritionTrackerContent(
             }
         }
 
-        // 6. KOFFEIN-TRACKER DIREKT IM ESSEN-TAB (Monster / Red Bull / Espresso + Schlaf-Kurve)
         item {
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -879,7 +869,6 @@ private fun NutritionTrackerContent(
             }
         }
 
-        // 7. SUPPLEMENTS DIREKT IM ESSEN-TAB
         item {
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -908,7 +897,6 @@ private fun NutritionTrackerContent(
             }
         }
 
-        // 8. Kombi speichern
         item {
             OutlinedButton(
                 onClick = { showSaveComboDialog = true },

@@ -211,9 +211,6 @@ object ProgressAnalytics {
             .sortedByDescending { it.second }
     }
 
-    /**
-     * Berechnet den relativen Krafttrend (%) über alle Übungen der letzten 21 Tage vs. ältere Sessions.
-     */
     fun overallStrengthTrendPercent(allSets: List<WorkoutSetEntity>): Float? {
         val byExercise = allSets.groupBy { it.exerciseName }
         val deltas = mutableListOf<Float>()
@@ -246,7 +243,7 @@ data class DayActivityCell(
     val hasStrength: Boolean,
     val hasCardio: Boolean,
     val hasNutrition: Boolean,
-    val exceptionType: String? // null, SICK, VACATION, REST_EXCUSED
+    val exceptionType: String?
 )
 
 object HabitStreakEngine {
@@ -307,7 +304,6 @@ object HabitStreakEngine {
                     cursor = cursor.minusDays(1)
                 }
                 ds in exDates -> {
-                    // Ausnahme (Krank/Urlaub) schützt die Serie ohne sie zu brechen
                     shielded++
                     cursor = cursor.minusDays(1)
                 }
@@ -337,9 +333,6 @@ object HabitStreakEngine {
 }
 
 object NavyBodyFatCalculator {
-    /**
-     * US-Navy-Methode für KFA in % (alle Maße in cm).
-     */
     fun calculate(isMale: Boolean, heightCm: Float, waistCm: Float, neckCm: Float, hipCm: Float = 95f): Float? {
         if (heightCm < 120f || neckCm < 20f || waistCm <= neckCm) return null
         return try {
@@ -529,6 +522,12 @@ data class MacroCalculationResult(
 )
 
 object NutritionCalculator {
+    /**
+     * Praxisnahe Makro-Formel:
+     * - Feste 2,0 g Protein pro kg Körpergewicht
+     * - Feste 0,8 g Fett pro kg Körpergewicht
+     * - Restliche Kalorien komplett in Kohlenhydrate
+     */
     fun calculate(
         weightKg: Float,
         heightCm: Int,
@@ -553,13 +552,8 @@ object NutritionCalculator {
         }
         val targetCalories = baseTarget.coerceAtLeast(1450)
 
-        val proteinPerKg = when (goalPhase) {
-            "CUT" -> 2.4f
-            "ADAPTIVE" -> 2.2f
-            else -> 2.1f
-        }
-        val proteinGrams = (weightKg * proteinPerKg).roundToInt()
-        val fatGrams = (weightKg * 0.85f).roundToInt()
+        val proteinGrams = (weightKg * 2.0f).roundToInt()
+        val fatGrams = (weightKg * 0.8f).roundToInt()
 
         val usedCalories = (proteinGrams * 4) + (fatGrams * 9)
         val carbsGrams = ((targetCalories - usedCalories).coerceAtLeast(80) / 4f).roundToInt()
