@@ -72,6 +72,7 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
     implementation("androidx.camera:camera-view:$cameraxVersion")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("com.google.guava:guava:32.1.3-android")
 
     // Networking
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
