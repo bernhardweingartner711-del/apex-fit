@@ -1,7 +1,6 @@
 package com.apexfit.app.ui
 
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -33,7 +33,7 @@ private data class CoachGoalOption(
 private data class CoachRecommendation(
     val phaseCode: String,
     val phaseLabel: String,
-    val colorKey: String, // "GREEN", "BLUE", "AMBER"
+    val color: Color,
     val headline: String,
     val reason: String,
     val targetWeightKg: Float,
@@ -59,7 +59,7 @@ private fun evaluateGoalCoach(
             CoachRecommendation(
                 phaseCode = "MAINTAIN",
                 phaseLabel = "HALTEN / RECOMP",
-                colorKey = "BLUE",
+                color = AccentBlue,
                 headline = "Empfehlung: Kalorien halten & stärker werden",
                 reason = "Bei deinem Fokus auf Körperkomposition hältst du dein Gewicht stabil (~${"%.1f".format(currentWeightKg)} kg), hältst Protein hoch und baust über Kraftprogression Muskeln auf, während der KFA langsam Richtung ${"%.0f".format(safeTargetKfa)}% sinkt.",
                 targetWeightKg = currentWeightKg,
@@ -73,7 +73,7 @@ private fun evaluateGoalCoach(
             CoachRecommendation(
                 phaseCode = "CUT",
                 phaseLabel = "CUT (FETTABBAU)",
-                colorKey = "AMBER",
+                color = AccentAmber,
                 headline = "Empfehlung: Cutten bis ca. ${"%.0f".format(safeTargetKfa)}% KFA",
                 reason = "Dein aktueller KFA (${"%.0f".format(currentKfa)}%) liegt über deinem Ziel (${"%.0f".format(safeTargetKfa)}%). Ein kontrollierter Cut (-450 kcal/Tag) bringt dich in ca. $weeks Wochen auf rund ${"%.1f".format(targetWeightForKfa)} kg – danach hast du die ideale Ausgangslage für sauberen Aufbau.",
                 targetWeightKg = targetWeightForKfa,
@@ -88,7 +88,7 @@ private fun evaluateGoalCoach(
             CoachRecommendation(
                 phaseCode = "CUT",
                 phaseLabel = "MINI-CUT VOR DEM BULK",
-                colorKey = "AMBER",
+                color = AccentAmber,
                 headline = "Erst Mini-Cut auf ~${"%.0f".format(miniCutTargetKfa)}% KFA, dann bulken",
                 reason = "Für Muskelaufbau bist du aktuell mit ${"%.0f".format(currentKfa)}% KFA schon über dem optimalen Startbereich (≤ ${"%.0f".format(bulkUpperLimit)}%). Ein kurzer Mini-Cut von ca. $weeks Wochen schafft Puffer für einen langen, sauberen Lean Bulk.",
                 targetWeightKg = miniCutWeight,
@@ -102,7 +102,7 @@ private fun evaluateGoalCoach(
             CoachRecommendation(
                 phaseCode = "LEAN_BULK",
                 phaseLabel = "LEAN BULK (AUFBAU)",
-                colorKey = "GREEN",
+                color = AccentGreen,
                 headline = "Empfehlung: Sauberer Lean Bulk (+250 kcal)",
                 reason = "Mit ${"%.0f".format(currentKfa)}% KFA hast du genügend Spielraum für gezielten Muskelaufbau ohne unnötig viel Fett anzusetzen. Zieltempo: +0,2 bis +0,3 kg pro Woche.",
                 targetWeightKg = bulkTargetWeight,
@@ -114,7 +114,7 @@ private fun evaluateGoalCoach(
             CoachRecommendation(
                 phaseCode = "MAINTAIN",
                 phaseLabel = "ERHALT (FORM HALTEN)",
-                colorKey = "BLUE",
+                color = AccentBlue,
                 headline = "Empfehlung: Form & Gewicht halten",
                 reason = "Dein aktueller KFA (${"%.0f".format(currentKfa)}%) liegt bereits genau in deinem Zielbereich (${"%.0f".format(safeTargetKfa)}%). Halte deine Kalorien auf Erhalt und pushe deine Leistung im Gym.",
                 targetWeightKg = currentWeightKg,
@@ -184,11 +184,6 @@ fun CoachCalculatorScreen(
     val coachAdvice = remember(selectedGoalId, activeWeightKg, currentKfa, targetKfa, isMale) {
         evaluateGoalCoach(selectedGoalId, activeWeightKg, currentKfa, targetKfa, isMale)
     }
-    val coachColor = when (coachAdvice.colorKey) {
-        "GREEN" -> AccentGreen
-        "BLUE" -> AccentBlue
-        else -> AccentAmber
-    }
 
     val calc = remember(weightStr, heightStr, ageStr, isMale, activity, phase) {
         NutritionCalculator.calculate(
@@ -223,17 +218,18 @@ fun CoachCalculatorScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Ziel- & KFA-Coach
+        // 1. Ziel- & KFA-Coach (sagt dir ob Cut, Bulk oder Halten)
         item {
-            McCard {
+            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Ziel- & KFA-Coach", style = MaterialTheme.typography.titleMedium, color = AccentGreen)
+                    Text("Ziel- & KFA-Coach", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = AccentGreen)
                     Text(
                         "Wähle dein Ziel und deinen geschätzten KFA – der Coach sagt dir, ob du cutten, bulken oder halten sollst.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MutedText
+                        color = Color.LightGray
                     )
 
+                    // Ziel-Auswahl (2x2 Grid als Karten)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         goalOptions.chunked(2).forEach { rowItems ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -248,25 +244,21 @@ fun CoachCalculatorScreen(
                                                 .putFloat("target_kfa", targetKfa)
                                                 .apply()
                                         },
-                                        shape = RoundedCornerShape(3.dp),
-                                        color = if (isSelected) AccentGreen.copy(alpha = 0.20f) else SurfaceAlt,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (isSelected) AccentGreen else CardBorder.copy(alpha = 0.45f)
-                                        ),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isSelected) AccentGreen.copy(alpha = 0.22f) else SurfaceAlt,
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(Modifier.padding(10.dp)) {
                                             Text(
                                                 opt.title,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (isSelected) AccentGreen else OnBgColor,
+                                                color = if (isSelected) AccentGreen else Color.White,
                                                 style = MaterialTheme.typography.labelLarge
                                             )
                                             Text(
                                                 opt.subtitle,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MutedText
+                                                color = Color.LightGray
                                             )
                                         }
                                     }
@@ -275,6 +267,7 @@ fun CoachCalculatorScreen(
                         }
                     }
 
+                    // Aktueller KFA Slider + Orientierungshilfe
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Aktueller KFA (geschätzt)", fontWeight = FontWeight.SemiBold)
@@ -291,10 +284,11 @@ fun CoachCalculatorScreen(
                         Text(
                             kfaVisualGuide(currentKfa, isMale),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MutedText
+                            color = Color.LightGray
                         )
                     }
 
+                    // Ziel-KFA Slider
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Dein Ziel-KFA", fontWeight = FontWeight.SemiBold)
@@ -310,9 +304,10 @@ fun CoachCalculatorScreen(
                         )
                     }
 
-                    McSlot(
-                        containerColor = coachColor.copy(alpha = 0.14f),
-                        borderColor = coachColor.copy(alpha = 0.6f),
+                    // Coach-Entscheidung & Ziel-Roadmap
+                    Surface(
+                        color = coachAdvice.color.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -320,25 +315,26 @@ fun CoachCalculatorScreen(
                                 coachAdvice.phaseLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = coachColor
+                                color = coachAdvice.color
                             )
                             Text(coachAdvice.headline, fontWeight = FontWeight.Bold)
                             Text(coachAdvice.reason, style = MaterialTheme.typography.bodySmall)
-                            HorizontalDivider(color = CardBorder.copy(alpha = 0.35f))
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Aktuell: ${"%.1f".format(activeWeightKg)} kg", style = MaterialTheme.typography.labelSmall)
                                 Text("Ziel: ~${"%.1f".format(coachAdvice.targetWeightKg)} kg", style = MaterialTheme.typography.labelSmall, color = AccentGreen, fontWeight = FontWeight.Bold)
                                 Text("ca. ${coachAdvice.estimatedWeeks} Wo.", style = MaterialTheme.typography.labelSmall, color = AccentBlue)
                             }
-                            McXpBar(
-                                progress = goalProgress,
-                                color = coachColor,
-                                height = 10.dp
+                            LinearProgressIndicator(
+                                progress = { goalProgress },
+                                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(6.dp)),
+                                color = coachAdvice.color
                             )
-                            Text(coachAdvice.actionTip, style = MaterialTheme.typography.labelSmall, color = MutedText)
+                            Text(coachAdvice.actionTip, style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
                         }
                     }
 
+                    // 1-Klick Übernahme der Coach-Empfehlung
                     Button(
                         onClick = {
                             phase = coachAdvice.phaseCode
@@ -381,11 +377,11 @@ fun CoachCalculatorScreen(
             }
         }
 
-        // 2. Wochen-Check-in
+        // 2. Adaptiver Wochen-Check-in (Auto-Kalorien)
         item {
-            McCard {
+            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Wochen-Check-in (Auto-Kalorien)", style = MaterialTheme.typography.titleSmall, color = AccentBlue)
+                    Text("Wochen-Check-in (Auto-Kalorien)", fontWeight = FontWeight.Bold, color = AccentBlue)
 
                     Row(
                         Modifier.fillMaxWidth(),
@@ -406,12 +402,12 @@ fun CoachCalculatorScreen(
                         }) { Text("Wiegen") }
                     }
 
-                    McSlot(modifier = Modifier.fillMaxWidth()) {
+                    Surface(color = SurfaceAlt, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(checkIn.headline, fontWeight = FontWeight.Bold, color = AccentGreen)
                             Text(checkIn.explanation, style = MaterialTheme.typography.bodySmall)
                             checkIn.currentAvgWeight?.let {
-                                Text("Aktueller 7-Tage-Schnitt: ${"%.2f".format(it)} kg", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                                Text("Aktueller 7-Tage-Schnitt: ${"%.2f".format(it)} kg", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
                             }
                         }
                     }
@@ -430,9 +426,9 @@ fun CoachCalculatorScreen(
 
         // 3. Körperdaten, Alltags-Aktivität & Kalorienrechner
         item {
-            McCard {
+            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Körperdaten & Kalorienrechner", style = MaterialTheme.typography.titleMedium)
+                    Text("Körperdaten & Kalorienrechner", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = weightStr, onValueChange = { weightStr = it }, label = { Text("Gewicht (kg)") }, modifier = Modifier.weight(1f))
@@ -467,12 +463,8 @@ fun CoachCalculatorScreen(
                             val isSelected = factor == selectedFactor
                             Surface(
                                 onClick = { activity = factor },
-                                shape = RoundedCornerShape(3.dp),
-                                color = if (isSelected) AccentGreen.copy(alpha = 0.20f) else SurfaceAlt,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) AccentGreen else CardBorder.copy(alpha = 0.4f)
-                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) AccentGreen.copy(alpha = 0.22f) else SurfaceAlt,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -487,12 +479,12 @@ fun CoachCalculatorScreen(
                                         Text(
                                             title,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isSelected) AccentGreen else OnBgColor
+                                            color = if (isSelected) AccentGreen else Color.White
                                         )
                                         Text(
                                             desc,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MutedText
+                                            color = Color.LightGray
                                         )
                                     }
                                 }
@@ -506,14 +498,13 @@ fun CoachCalculatorScreen(
                         OutlinedTextField(value = bedtimeHourStr, onValueChange = { bedtimeHourStr = it }, label = { Text("Schlaf (h)") }, modifier = Modifier.weight(0.8f))
                     }
 
-                    McSlot(modifier = Modifier.fillMaxWidth()) {
+                    Surface(color = SurfaceAlt, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Grundumsatz: ${calc.bmr} kcal • Gesamtumsatz: ${calc.tdee} kcal", style = MaterialTheme.typography.bodySmall)
                             Text(
                                 "Ziel: ${calc.targetCalories} kcal | ${calc.proteinGrams}g P | ${calc.carbsGrams}g C | ${calc.fatGrams}g F",
                                 fontWeight = FontWeight.Bold,
-                                color = AccentGreen,
-                                style = MaterialTheme.typography.labelMedium
+                                color = AccentGreen
                             )
                         }
                     }
