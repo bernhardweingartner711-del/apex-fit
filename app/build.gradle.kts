@@ -13,8 +13,8 @@ android {
         applicationId = "com.apexfit.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 3
+        versionName = "2.2.0"
 
         val geminiKey = project.findProperty("GEMINI_API_KEY") as? String ?: ""
         buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey\"")

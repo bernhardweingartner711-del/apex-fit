@@ -10,7 +10,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -18,7 +17,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -72,7 +70,6 @@ fun NutritionTrackerScreen(
         )
     }
 
-    // Gescanntes Barcode-Produkt Dialog
     scannedProduct?.let { prod ->
         var gramsStr by remember { mutableStateOf("100") }
         var saveToLib by remember { mutableStateOf(true) }
@@ -84,7 +81,7 @@ fun NutritionTrackerScreen(
             title = { Text(prod.name) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (prod.brand.isNotBlank()) Text("Marke: ${prod.brand}", color = Color.LightGray)
+                    if (prod.brand.isNotBlank()) Text("Marke: ${prod.brand}", color = MutedText)
                     Text("Pro 100g: ${prod.kcalPer100g.roundToInt()} kcal | ${prod.proteinPer100g}g P | ${prod.carbsPer100g}g C | ${prod.fatPer100g}g F")
                     OutlinedTextField(
                         value = gramsStr,
@@ -122,7 +119,6 @@ fun NutritionTrackerScreen(
         )
     }
 
-    // KI-Foto-Analyse Dialog
     photoEstimate?.let { est ->
         var name by remember { mutableStateOf(est.mealName) }
         var kcal by remember { mutableStateOf(est.calories.toString()) }
@@ -171,7 +167,6 @@ fun NutritionTrackerScreen(
         )
     }
 
-    // Neues Lebensmittel speichern
     if (showCreateFoodDialog) {
         var fName by remember { mutableStateOf("") }
         var fBrand by remember { mutableStateOf("") }
@@ -221,7 +216,6 @@ fun NutritionTrackerScreen(
         )
     }
 
-    // Heutige Einträge als Kombi-Mahlzeit speichern
     if (showSaveComboDialog) {
         var comboName by remember { mutableStateOf("") }
         AlertDialog(
@@ -249,11 +243,10 @@ fun NutritionTrackerScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // KI-Foto, Barcode & Vortag kopieren
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(16.dp)) {
+            McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("KI-Foto, Barcode & Schnellaktionen", fontWeight = FontWeight.Bold)
+                    Text("KI-Foto, Barcode & Schnellaktionen", style = MaterialTheme.typography.titleSmall)
                     OutlinedTextField(
                         value = photoHint,
                         onValueChange = { photoHint = it },
@@ -297,13 +290,12 @@ fun NutritionTrackerScreen(
             }
         }
 
-        // Kombi-Mahlzeiten (Vorlagen)
         item {
-            Text("Kombi-Mahlzeiten (${comboMeals.size})", fontWeight = FontWeight.Bold)
+            Text("Kombi-Mahlzeiten (${comboMeals.size})", style = MaterialTheme.typography.titleSmall)
         }
         items(comboMeals, key = { "combo_${it.id}" }) { meal ->
             var portionFactor by remember { mutableStateOf("1.0") }
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(12.dp)) {
+            McCard {
                 Row(
                     Modifier.padding(12.dp).fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -311,7 +303,7 @@ fun NutritionTrackerScreen(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(meal.name, fontWeight = FontWeight.Bold)
-                        Text(meal.ingredientsSummary, style = MaterialTheme.typography.bodySmall, color = Color.LightGray, maxLines = 2)
+                        Text(meal.ingredientsSummary, style = MaterialTheme.typography.bodySmall, color = MutedText, maxLines = 2)
                         Text(
                             "${meal.calories} kcal • ${meal.protein.roundToInt()}g P • ${meal.carbs.roundToInt()}g C • ${meal.fat.roundToInt()}g F",
                             style = MaterialTheme.typography.labelSmall,
@@ -342,14 +334,13 @@ fun NutritionTrackerScreen(
             }
         }
 
-        // Gespeicherte Lebensmittel Bibliothek
         item {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Gespeicherte Lebensmittel (${savedFoods.size})", fontWeight = FontWeight.Bold)
+                Text("Gespeicherte Lebensmittel (${savedFoods.size})", style = MaterialTheme.typography.titleSmall)
                 FilledTonalButton(onClick = { showCreateFoodDialog = true }) { Text("+ Neu speichern") }
             }
             Spacer(Modifier.height(6.dp))
@@ -369,7 +360,7 @@ fun NutritionTrackerScreen(
 
         items(filteredFoods, key = { "saved_${it.id}" }) { food ->
             var grams by remember { mutableStateOf(food.defaultPortionGrams.roundToInt().toString()) }
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(12.dp)) {
+            McCard {
                 Row(
                     Modifier.padding(12.dp).fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -380,7 +371,7 @@ fun NutritionTrackerScreen(
                         Text(
                             "${food.kcalPer100g.roundToInt()} kcal • ${food.proteinPer100g}g P / 100g",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.LightGray
+                            color = MutedText
                         )
                     }
                     OutlinedTextField(
@@ -408,10 +399,9 @@ fun NutritionTrackerScreen(
             }
         }
 
-        // Heute getrackt
-        item { Text("Heute getrackt (${foodLogs.size})", fontWeight = FontWeight.Bold) }
+        item { Text("Heute getrackt (${foodLogs.size})", style = MaterialTheme.typography.titleSmall) }
         items(foodLogs, key = { "log_${it.id}" }) { item ->
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(12.dp)) {
+            McCard {
                 Row(
                     Modifier.padding(12.dp).fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -422,7 +412,7 @@ fun NutritionTrackerScreen(
                         Text(
                             "${item.calories} kcal • ${item.protein.roundToInt()}g P • ${item.carbs.roundToInt()}g C • ${item.fat.roundToInt()}g F [${item.source}]",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.LightGray
+                            color = MutedText
                         )
                     }
                     IconButton(onClick = { vm.deleteFoodLog(item) }) {

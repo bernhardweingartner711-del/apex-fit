@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -14,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -45,7 +45,6 @@ fun TrainingOverloadScreen(
     var showAddExercisePicker by remember { mutableStateOf(false) }
     var showCreateCustomExercise by remember { mutableStateOf(false) }
 
-    // Dialog 1: Alternativen für EXAKT denselben Muskel vorschlagen & tauschen
     swapTargetTemplate?.let { tmpl ->
         val sameMuscleAlternatives = catalog.filter {
             it.muscleGroup.equals(tmpl.muscleGroup, ignoreCase = true) && it.name != tmpl.exerciseName
@@ -58,19 +57,17 @@ fun TrainingOverloadScreen(
                     Text(
                         "Aktuell: ${tmpl.exerciseName}. Wähle eine andere Übung, die exakt denselben Zielmuskel trifft:",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.LightGray
+                        color = MutedText
                     )
                     if (sameMuscleAlternatives.isEmpty()) {
-                        Text("Noch keine weiteren Übungen für ${tmpl.muscleGroup} vorhanden. Lege unten eine eigene an!")
+                        Text("Noch keine weiteren Übungen für ${tmpl.muscleGroup} vorhanden.")
                     } else {
                         LazyColumn(
                             modifier = Modifier.heightIn(max = 280.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             items(sameMuscleAlternatives, key = { it.id }) { alt ->
-                                Surface(
-                                    color = SurfaceAlt,
-                                    shape = RoundedCornerShape(10.dp),
+                                McSlot(
                                     modifier = Modifier.fillMaxWidth().clickable {
                                         vm.swapExerciseInTemplate(tmpl, alt)
                                         swapTargetTemplate = null
@@ -92,7 +89,6 @@ fun TrainingOverloadScreen(
         )
     }
 
-    // Dialog 2: Setup-Notiz bearbeiten (Sitzhöhe, Griff, Pin-Position)
     noteTargetTemplate?.let { tmpl ->
         var noteText by remember(tmpl) { mutableStateOf(tmpl.setupNote) }
         AlertDialog(
@@ -116,7 +112,6 @@ fun TrainingOverloadScreen(
         )
     }
 
-    // Dialog 3: Aufwärmsatz-Rechner
     warmupTarget?.let { (exName, weightAndUnit) ->
         val warmups = WarmupCalculator.generate(weightAndUnit.first, weightAndUnit.second)
         AlertDialog(
@@ -127,24 +122,23 @@ fun TrainingOverloadScreen(
                     Text(
                         "Basierend auf deinem heutigen Arbeitsgewicht (${weightAndUnit.first} ${weightAndUnit.second}):",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.LightGray
+                        color = MutedText
                     )
                     warmups.forEach { w ->
-                        Surface(color = SurfaceAlt, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        McSlot(modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(w.label, fontWeight = FontWeight.SemiBold)
-                                Text("${w.weight} ${w.unit} × ${w.reps} Wdh.", color = AccentGreen, fontWeight = FontWeight.Bold)
+                                Text("${w.weight} ${w.unit} × ${w.reps} Wdh.", color = AccentGreen, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
-                    Text("Hinweis: Aufwärmsätze zählen nicht ins Arbeitsvolumen.", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
+                    Text("Hinweis: Aufwärmsätze zählen nicht ins Arbeitsvolumen.", style = MaterialTheme.typography.labelSmall, color = MutedText)
                 }
             },
             confirmButton = { Button(onClick = { warmupTarget = null }) { Text("OK") } }
         )
     }
 
-    // Dialog 4: Übung aus dem Katalog zum aktuellen Trainingstag hinzufügen
     if (showAddExercisePicker) {
         var search by remember { mutableStateOf("") }
         var muscleFilter by remember { mutableStateOf("Alle") }
@@ -177,9 +171,7 @@ fun TrainingOverloadScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(filtered, key = { it.id }) { ex ->
-                            Surface(
-                                color = SurfaceAlt,
-                                shape = RoundedCornerShape(10.dp),
+                            McSlot(
                                 modifier = Modifier.fillMaxWidth().clickable {
                                     vm.addExerciseToSplitDay(activeSplit, selectedDay, currentDayTitle, ex)
                                     showAddExercisePicker = false
@@ -206,7 +198,6 @@ fun TrainingOverloadScreen(
         )
     }
 
-    // Dialog 5: Komplett eigene Übung manuell anlegen
     if (showCreateCustomExercise) {
         var name by remember { mutableStateOf("") }
         var muscle by remember { mutableStateOf(SeedData.allMuscleGroups.first()) }
@@ -262,12 +253,11 @@ fun TrainingOverloadScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Laufender Pausentimer Banner (auch am Lockscreen aktiv!)
         if (restTimer.isRunning) {
             item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = AccentGreen.copy(alpha = 0.18f)),
-                    shape = RoundedCornerShape(14.dp)
+                McCard(
+                    containerColor = AccentGreen.copy(alpha = 0.16f),
+                    borderColor = AccentGreen
                 ) {
                     Row(
                         Modifier.padding(12.dp).fillMaxWidth(),
@@ -277,7 +267,7 @@ fun TrainingOverloadScreen(
                         Column(Modifier.weight(1f)) {
                             val min = restTimer.remainingSeconds / 60
                             val sec = restTimer.remainingSeconds % 60
-                            Text("Pausentimer: %d:%02d".format(min, sec), fontWeight = FontWeight.ExtraBold, color = AccentGreen)
+                            Text("Pausentimer: %d:%02d".format(min, sec), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen)
                             Text("Lockscreen-Notif aktiv • ${restTimer.exerciseName}", style = MaterialTheme.typography.labelSmall)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -292,9 +282,8 @@ fun TrainingOverloadScreen(
             }
         }
 
-        // Split-Auswahl: Upper/Lower/GK, Push/Pull/Legs, Push/Pull/GK, 3x Ganzkörper
         item {
-            Text("Trainingsplan / Split wählen", style = MaterialTheme.typography.labelMedium, color = Color.LightGray)
+            Text("Trainingsplan / Split wählen", style = MaterialTheme.typography.labelMedium, color = MutedText)
             Spacer(Modifier.height(6.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(SeedData.splitDisplayNames.entries.toList()) { (code, label) ->
@@ -307,7 +296,6 @@ fun TrainingOverloadScreen(
             }
         }
 
-        // Tag-Auswahl innerhalb des aktiven Splits
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 days.forEach { (code, title) ->
@@ -322,7 +310,6 @@ fun TrainingOverloadScreen(
             }
         }
 
-        // Aktionsleiste: Übung hinzufügen / Eigene Übung / Manueller Timer
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = { showAddExercisePicker = true }, modifier = Modifier.weight(1f)) {
@@ -339,11 +326,16 @@ fun TrainingOverloadScreen(
             }
         }
 
-        // Übungskarten
         items(dayExercises, key = { it.id }) { ex ->
             val history = allSets.filter { it.exerciseName == ex.exerciseName }
             val advice = remember(history, ex.unit, ex.weightStep) {
                 ProgressiveOverloadEngine.evaluate(ex, history)
+            }
+            val adviceColor = when (advice.statusColorHex) {
+                0xFF22C55E -> AccentGreen
+                0xFF38BDF8 -> AccentBlue
+                0xFFF59E0B -> AccentAmber
+                else -> AccentRed
             }
 
             var weightInput by remember(advice) { mutableStateOf(advice.suggestedWeight.toString()) }
@@ -352,30 +344,27 @@ fun TrainingOverloadScreen(
 
             val todaySetsCount = history.count { it.date == LocalDate.now().toString() }
 
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(16.dp)) {
+            McCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(ex.exerciseName, fontWeight = FontWeight.Bold)
+                            Text(ex.exerciseName, style = MaterialTheme.typography.titleSmall)
                             Text(
                                 "${ex.muscleGroup} • ${ex.targetSets}x ${ex.repMin}–${ex.repMax} Wdh. • Heute: $todaySetsCount/${ex.targetSets}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.LightGray
+                                color = MutedText
                             )
                         }
-                        // kg / lbs Umschalter direkt pro Übung!
                         AssistChip(
                             onClick = { vm.toggleExerciseUnit(ex) },
                             label = { Text(ex.unit.uppercase(), fontWeight = FontWeight.Bold, color = AccentBlue) }
                         )
                     }
 
-                    // Setup-Notiz (Sitzhöhe, Griff, etc.)
                     if (ex.setupNote.isNotBlank()) {
                         Text("Setup: ${ex.setupNote}", style = MaterialTheme.typography.labelSmall, color = AccentAmber)
                     }
 
-                    // Quick Actions: Alternativen (gleicher Muskel), Aufwärmsätze, Setup-Notiz, Entfernen
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
                             onClick = { swapTargetTemplate = ex },
@@ -402,28 +391,26 @@ fun TrainingOverloadScreen(
                         }
                         Spacer(Modifier.weight(1f))
                         IconButton(onClick = { vm.removeTemplateExercise(ex) }, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Default.Delete, contentDescription = "Entfernen", modifier = Modifier.size(18.dp), tint = Color.Gray)
+                            Icon(Icons.Default.Delete, contentDescription = "Entfernen", modifier = Modifier.size(18.dp), tint = MutedText)
                         }
                     }
 
-                    // Smart Progressive Overload Empfehlung
-                    Surface(
-                        color = Color(advice.statusColorHex).copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(10.dp),
+                    McSlot(
+                        containerColor = adviceColor.copy(alpha = 0.14f),
+                        borderColor = adviceColor.copy(alpha = 0.55f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(Modifier.padding(10.dp)) {
                             Text(
                                 advice.actionTitle,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color(advice.statusColorHex),
+                                color = adviceColor,
                                 style = MaterialTheme.typography.labelMedium
                             )
                             Text(advice.detail, style = MaterialTheme.typography.bodySmall)
                         }
                     }
 
-                    // Satz loggen (startet automatisch Lockscreen-Pausentimer)
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

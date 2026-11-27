@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -144,7 +143,6 @@ fun RecipesAndShoppingScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Umschalter Rezepte vs. Einkaufsliste
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
@@ -193,14 +191,14 @@ fun RecipesAndShoppingScreen(
             if (shoppingList.isEmpty()) {
                 item {
                     Text(
-                        "Noch leer – tippe bei einem Rezept auf 'Einkaufsliste', um alle Zutaten automatisch zu übernehmen.",
-                        color = Color.LightGray,
+                        "Noch leer – tippe bei einem Rezept auf 'Einkauf', um alle Zutaten automatisch zu übernehmen.",
+                        color = MutedText,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
             } else {
                 items(shoppingList, key = { it.id }) { item ->
-                    Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(10.dp)) {
+                    McCard {
                         Row(
                             Modifier.padding(10.dp).fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
@@ -210,7 +208,7 @@ fun RecipesAndShoppingScreen(
                                 Text(
                                     item.ingredient,
                                     textDecoration = if (item.isChecked) TextDecoration.LineThrough else TextDecoration.None,
-                                    color = if (item.isChecked) Color.Gray else Color.White
+                                    color = if (item.isChecked) MutedText else OnBgColor
                                 )
                                 Text(item.sourceRecipe, style = MaterialTheme.typography.labelSmall, color = AccentBlue)
                             }
@@ -221,7 +219,7 @@ fun RecipesAndShoppingScreen(
         } else {
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Sortierbare High-Protein Rezepte", fontWeight = FontWeight.Bold)
+                    Text("High-Protein Rezepte", style = MaterialTheme.typography.titleSmall)
                     FilledTonalButton(onClick = { showCreateRecipeDialog = true }) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -242,7 +240,7 @@ fun RecipesAndShoppingScreen(
                             label = {
                                 Text(
                                     label,
-                                    color = if (sortCriterion == key) AccentGreen else Color.White,
+                                    color = if (sortCriterion == key) AccentGreen else OnBgColor,
                                     fontWeight = if (sortCriterion == key) FontWeight.Bold else FontWeight.Normal
                                 )
                             }
@@ -253,24 +251,22 @@ fun RecipesAndShoppingScreen(
 
             items(displayedRecipes, key = { it.id }) { recipe ->
                 val isExpanded = expandedRecipeId == recipe.id
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = CardBg),
-                    shape = RoundedCornerShape(16.dp),
+                McCard(
                     modifier = Modifier.clickable { expandedRecipeId = if (isExpanded) null else recipe.id }
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(recipe.title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text(recipe.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                             Text("${recipe.prepMinutes} Min.", color = AccentBlue, style = MaterialTheme.typography.labelMedium)
                         }
                         Text(
                             "${recipe.calories} kcal • ${recipe.protein.roundToInt()}g P • ${recipe.carbs.roundToInt()}g C • ${recipe.fat.roundToInt()}g F (${"%.1f".format(recipe.proteinPer100Kcal)}g P/100 kcal)",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.labelSmall,
                             color = AccentGreen
                         )
 
                         if (isExpanded) {
-                            HorizontalDivider(color = Color.DarkGray)
+                            HorizontalDivider(color = CardBorder.copy(alpha = 0.4f))
                             Text("Zutaten:", fontWeight = FontWeight.SemiBold)
                             recipe.ingredientsList().forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
                             Text("Zubereitung:", fontWeight = FontWeight.SemiBold)

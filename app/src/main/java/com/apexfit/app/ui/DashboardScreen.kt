@@ -2,7 +2,6 @@ package com.apexfit.app.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -11,8 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -43,8 +42,15 @@ fun TodayDashboardScreen(
         CaffeineDecayCalculator.evaluate(caffeineLogs, profile.bedtimeHour, profile.bedtimeMinute)
     }
 
-    var customCaffeineMg by remember { mutableStateOf("100") }
-    var customCaffeineLabel by remember { mutableStateOf("Pre-Workout / Kaffee") }
+    val caffeinePresets = remember {
+        listOf(
+            "Monster" to 160,
+            "Red Bull" to 80,
+            "Espresso" to 65
+        )
+    }
+    var selectedCaffeineSource by remember { mutableStateOf("Monster") }
+    var customCaffeineMg by remember { mutableStateOf("160") }
     var selectedBefore12 by remember { mutableStateOf(true) }
 
     var showAddSuppDialog by remember { mutableStateOf(false) }
@@ -79,20 +85,26 @@ fun TodayDashboardScreen(
     ) {
         // 1. Kalorien & Makros
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(16.dp)) {
+            McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Tagesbilanz (${profile.goalPhase})", fontWeight = FontWeight.Bold)
+                        val phaseLabel = when (profile.goalPhase) {
+                            "LEAN_BULK" -> "Lean Bulk"
+                            "CUT" -> "Cut"
+                            else -> "Erhalt"
+                        }
+                        Text("Tagesbilanz ($phaseLabel)", style = MaterialTheme.typography.titleSmall)
                         Text(
                             "$totalKcal / ${profile.targetCalories} kcal",
                             color = AccentGreen,
+                            fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    LinearProgressIndicator(
-                        progress = { (totalKcal.toFloat() / profile.targetCalories.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(6.dp)),
-                        color = AccentGreen
+                    McXpBar(
+                        progress = (totalKcal.toFloat() / profile.targetCalories.coerceAtLeast(1)),
+                        color = AccentGreen,
+                        height = 12.dp
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         MacroPill("Protein", "${totalProtein.roundToInt()}g / ${profile.targetProtein}g", AccentGreen)
@@ -105,27 +117,27 @@ fun TodayDashboardScreen(
 
         // 2. Health Connect Sync
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(16.dp)) {
+            McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Health Connect Sync", fontWeight = FontWeight.Bold)
+                        Text("Health Connect Sync", style = MaterialTheme.typography.titleSmall)
                         if (!healthSummary.hasPermissions) {
                             Button(onClick = onConnectHealth) { Text("Verbinden") }
                         } else {
                             TextButton(onClick = { vm.refreshHealthConnect() }) { Text("Sync") }
                         }
                     }
-                    Text(healthSummary.statusMessage, style = MaterialTheme.typography.bodySmall, color = Color.LightGray)
+                    Text(healthSummary.statusMessage, style = MaterialTheme.typography.bodySmall, color = MutedText)
                     if (healthSummary.hasPermissions) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Schritte: ${healthSummary.todaySteps}", fontWeight = FontWeight.SemiBold)
-                            Text("Aktiv: ${healthSummary.activeCaloriesKcal} kcal", fontWeight = FontWeight.SemiBold)
+                            Text("Schritte: ${healthSummary.todaySteps}", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                            Text("Aktiv: ${healthSummary.activeCaloriesKcal} kcal", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
                             healthSummary.latestWeightKg?.let {
-                                Text("Gewicht: ${"%.1f".format(it)} kg", fontWeight = FontWeight.SemiBold)
+                                Text("${"%.1f".format(it)} kg", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -135,20 +147,21 @@ fun TodayDashboardScreen(
 
         // 3. Wassertracker
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(16.dp)) {
+            McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Wassertracker", fontWeight = FontWeight.Bold)
+                        Text("Wassertracker", style = MaterialTheme.typography.titleSmall)
                         Text(
                             "${"%.2f".format(totalWaterMl / 1000f)} L / ${"%.2f".format(profile.waterGoalMl / 1000f)} L",
                             color = AccentBlue,
+                            fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    LinearProgressIndicator(
-                        progress = { (totalWaterMl.toFloat() / profile.waterGoalMl.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(6.dp)),
-                        color = AccentBlue
+                    McXpBar(
+                        progress = (totalWaterMl.toFloat() / profile.waterGoalMl.coerceAtLeast(1)),
+                        color = AccentBlue,
+                        height = 10.dp
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(250, 500, 750).forEach { ml ->
@@ -161,27 +174,28 @@ fun TodayDashboardScreen(
             }
         }
 
-        // 4. Koffein-Tracker (Vor 12 / Nach 12 + Schlaf-Abbaukurve)
+        // 4. Koffein-Tracker (Vor 12 / Nach 12 + Monster / Red Bull / Espresso)
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(16.dp)) {
+            McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Koffein (Vor / Nach 12:00)", fontWeight = FontWeight.Bold)
+                        Text("Koffein (Vor / Nach 12:00)", style = MaterialTheme.typography.titleSmall)
                         Text(
                             "${caffeineSummary.totalMg} / ${profile.caffeineLimitMg} mg",
                             color = if (caffeineSummary.totalMg > profile.caffeineLimitMg) AccentRed else AccentAmber,
+                            fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold
                         )
                     }
 
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Surface(color = SurfaceAlt, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                        McSlot(modifier = Modifier.weight(1f)) {
                             Column(Modifier.padding(12.dp)) {
                                 Text("VOR 12:00 UHR", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
                                 Text("${caffeineSummary.beforeNoonMg} mg", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             }
                         }
-                        Surface(color = SurfaceAlt, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                        McSlot(modifier = Modifier.weight(1f)) {
                             Column(Modifier.padding(12.dp)) {
                                 Text("NACH 12:00 UHR", style = MaterialTheme.typography.labelSmall, color = AccentAmber)
                                 Text("${caffeineSummary.afterNoonMg} mg", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -189,18 +203,22 @@ fun TodayDashboardScreen(
                         }
                     }
 
-                    // Schlaf-Abbaukurve (5h Halbwertszeit)
                     val bedStr = "%02d:%02d".format(profile.bedtimeHour, profile.bedtimeMinute)
-                    Surface(
-                        color = Color(caffeineSummary.sleepStatusColorHex).copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(10.dp),
+                    val sleepColor = when {
+                        caffeineSummary.remainingAtBedtimeMg <= 45 -> AccentGreen
+                        caffeineSummary.remainingAtBedtimeMg <= 95 -> AccentAmber
+                        else -> AccentRed
+                    }
+                    McSlot(
+                        containerColor = sleepColor.copy(alpha = 0.14f),
+                        borderColor = sleepColor.copy(alpha = 0.55f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(Modifier.padding(10.dp)) {
                             Text(
                                 "Aktiv zur Schlafenszeit ($bedStr Uhr): ca. ${caffeineSummary.remainingAtBedtimeMg} mg",
                                 fontWeight = FontWeight.Bold,
-                                color = Color(caffeineSummary.sleepStatusColorHex),
+                                color = sleepColor,
                                 style = MaterialTheme.typography.labelMedium
                             )
                             Text(caffeineSummary.sleepStatusLabel, style = MaterialTheme.typography.bodySmall)
@@ -212,15 +230,20 @@ fun TodayDashboardScreen(
                         FilterChip(selected = !selectedBefore12, onClick = { selectedBefore12 = false }, label = { Text("Nach 12:00") })
                     }
 
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(
-                            onClick = { vm.addCaffeine("Espresso", 65, selectedBefore12) },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Espresso 65mg", style = MaterialTheme.typography.labelSmall) }
-                        OutlinedButton(
-                            onClick = { vm.addCaffeine("Pre-Workout", 200, selectedBefore12) },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Booster 200mg", style = MaterialTheme.typography.labelSmall) }
+                    Text("Getränk wählen:", style = MaterialTheme.typography.labelMedium, color = MutedText)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        caffeinePresets.forEach { (drinkName, defaultMg) ->
+                            val isSelected = selectedCaffeineSource == drinkName
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    selectedCaffeineSource = drinkName
+                                    customCaffeineMg = defaultMg.toString()
+                                },
+                                label = { Text(drinkName, maxLines = 1) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
 
                     Row(
@@ -229,24 +252,21 @@ fun TodayDashboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedTextField(
-                            value = customCaffeineLabel,
-                            onValueChange = { customCaffeineLabel = it },
-                            label = { Text("Quelle") },
-                            modifier = Modifier.weight(1.4f),
-                            singleLine = true
-                        )
-                        OutlinedTextField(
                             value = customCaffeineMg,
                             onValueChange = { customCaffeineMg = it },
-                            label = { Text("mg") },
+                            label = { Text("mg ($selectedCaffeineSource)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(0.8f),
+                            modifier = Modifier.weight(1f),
                             singleLine = true
                         )
-                        Button(onClick = {
-                            val mg = customCaffeineMg.toIntOrNull() ?: 0
-                            if (mg > 0) vm.addCaffeine(customCaffeineLabel, mg, selectedBefore12)
-                        }) { Text("+") }
+                        Button(
+                            onClick = {
+                                val mg = customCaffeineMg.toIntOrNull() ?: 0
+                                if (mg > 0) vm.addCaffeine(selectedCaffeineSource, mg, selectedBefore12)
+                            }
+                        ) {
+                            Text("+ Loggen")
+                        }
                     }
 
                     caffeineLogs.forEach { entry ->
@@ -269,14 +289,14 @@ fun TodayDashboardScreen(
 
         // 5. Supplement-Checkliste (1-Klick täglich)
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(16.dp)) {
+            McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Supplement-Checkliste", fontWeight = FontWeight.Bold)
+                        Text("Supplement-Checkliste", style = MaterialTheme.typography.titleSmall)
                         IconButton(onClick = { showAddSuppDialog = true }) {
                             Icon(Icons.Default.Add, contentDescription = "Supplement hinzufügen")
                         }
@@ -296,7 +316,7 @@ fun TodayDashboardScreen(
                                 Column {
                                     Text(supp.name, fontWeight = FontWeight.SemiBold)
                                     if (supp.dosage.isNotBlank()) {
-                                        Text(supp.dosage, style = MaterialTheme.typography.bodySmall, color = Color.LightGray)
+                                        Text(supp.dosage, style = MaterialTheme.typography.bodySmall, color = MutedText)
                                     }
                                 }
                             }
@@ -314,7 +334,13 @@ fun TodayDashboardScreen(
 @Composable
 fun MacroPill(title: String, value: String, color: Color) {
     Column {
-        Text(title, style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
-        Text(value, fontWeight = FontWeight.Bold, color = color, style = MaterialTheme.typography.bodyMedium)
+        Text(title, style = MaterialTheme.typography.labelSmall, color = MutedText)
+        Text(
+            value,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            color = color,
+            style = MaterialTheme.typography.bodySmall
+        )
     }
 }
