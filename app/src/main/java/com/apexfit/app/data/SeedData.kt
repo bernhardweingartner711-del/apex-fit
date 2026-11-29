@@ -17,7 +17,8 @@ object SeedData {
         "Abduktoren",
         "Waden",
         "Bizeps",
-        "Trizeps"
+        "Trizeps",
+        "Unterarm & Griffkraft"
     )
 
     val mealCategories = listOf(
@@ -44,13 +45,15 @@ object SeedData {
         "Hamstrings", "Glutes / Unterer Rücken" -> "HINGE"
         "Adduktoren", "Abduktoren" -> "HIP"
         "Waden" -> "CALF"
-        "Bizeps" -> "CURL"
+        "Bizeps", "Unterarm & Griffkraft" -> "CURL"
         "Trizeps" -> "TRICEPS"
         else -> "PRESS"
     }
 
     fun defaultInstructionsFor(name: String, muscleGroup: String): String {
         return when {
+            name.contains("Unterarm", true) || name.contains("Griffkraft", true) || name.contains("Wrist", true) || name.contains("Dead Hang", true) ->
+                "1. Unterarme sauber ablegen oder Stange fest mit den Fingern greifen (kein Reißen aus der Schulter).\n2. Bewegung kontrolliert über den vollen Handgelenks- oder Griffbereich führen.\n3. Am Endpunkt kurz spannen und langsam in die Streckung/Dehnung zurücklassen."
             name.contains("Schrägbank", true) || name.contains("Incline", true) ->
                 "1. Bank auf 30° einstellen, Schulterblätter nach hinten-unten fixieren.\n2. Gewicht kontrolliert (2–3 Sek.) Richtung obere Brust absenken, Ellenbogen ca. 45° angewinkelt.\n3. Explosiv nach oben drücken, ohne die Schultern nach vorne zu schieben."
             name.contains("Flachbank", true) || name.contains("Brustpresse", true) ->
@@ -189,7 +192,14 @@ object SeedData {
         ExerciseCatalogEntity(name = "Overhead Trizeps Extensions Kabel", muscleGroup = "Trizeps", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
         ExerciseCatalogEntity(name = "Trizepsdrücken Kurzhantel", muscleGroup = "Trizeps", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
         ExerciseCatalogEntity(name = "Trizepsdrücken Maschine", muscleGroup = "Trizeps", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
-        ExerciseCatalogEntity(name = "Trizeps-Dips", muscleGroup = "Trizeps", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 2.5f)
+        ExerciseCatalogEntity(name = "Trizeps-Dips", muscleGroup = "Trizeps", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 2.5f),
+
+        // Unterarm & Griffkraft
+        ExerciseCatalogEntity(name = "Unterarm-Curls (Handgelenkbeugen KH)", muscleGroup = "Unterarm & Griffkraft", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f, setupNote = "Unterarme auf Oberschenkel oder Bank ablegen"),
+        ExerciseCatalogEntity(name = "Reverse Unterarm-Curls (Handgelenkstrecken)", muscleGroup = "Unterarm & Griffkraft", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+        ExerciseCatalogEntity(name = "Kabel-Unterarmcurls", muscleGroup = "Unterarm & Griffkraft", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+        ExerciseCatalogEntity(name = "Griffkraft Dead Hang (Stange halten)", muscleGroup = "Unterarm & Griffkraft", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 2.5f, setupNote = "Wdh.-Feld = Sekunden gehalten"),
+        ExerciseCatalogEntity(name = "Reverse Curls SZ / Kabel", muscleGroup = "Unterarm & Griffkraft", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f)
     ).map {
         it.copy(
             instructions = defaultInstructionsFor(it.name, it.muscleGroup),
@@ -220,6 +230,7 @@ object SeedData {
         add("UL_GK", "1", "Tag 1 – Upper", "Reverse Butterfly Maschine", "Hintere Schulter", "lbs", 5.0f, 2, 8, 12, 5)
         add("UL_GK", "1", "Tag 1 – Upper", "Recline / Sigma Curl Kurzhantel", "Bizeps", "kg", 1.0f, 2, 7, 10, 6)
         add("UL_GK", "1", "Tag 1 – Upper", "Trizepsdrücken Kabel (Pushdowns)", "Trizeps", "lbs", 2.5f, 2, 8, 12, 7)
+        add("UL_GK", "1", "Tag 1 – Upper", "Unterarm-Curls (Handgelenkbeugen KH)", "Unterarm & Griffkraft", "kg", 1.0f, 2, 10, 15, 8)
 
         add("UL_GK", "2", "Tag 2 – Lower", "Rumänisches Kreuzheben Langhantel (RDL)", "Hamstrings", "kg", 2.5f, 2, 6, 9, 1)
         add("UL_GK", "2", "Tag 2 – Lower", "Bulgarian Split Squat Kurzhantel", "Quads", "kg", 2.0f, 2, 6, 9, 2)
@@ -250,6 +261,7 @@ object SeedData {
         add("PPL", "2", "Tag 2 – Pull", "Reverse Butterfly Maschine", "Hintere Schulter", "lbs", 5.0f, 2, 8, 12, 4)
         add("PPL", "2", "Tag 2 – Pull", "Recline / Sigma Curl Kurzhantel", "Bizeps", "kg", 1.0f, 2, 7, 10, 5)
         add("PPL", "2", "Tag 2 – Pull", "Hammer Curls Kurzhantel", "Bizeps", "kg", 1.0f, 2, 8, 11, 6)
+        add("PPL", "2", "Tag 2 – Pull", "Unterarm-Curls (Handgelenkbeugen KH)", "Unterarm & Griffkraft", "kg", 1.0f, 2, 10, 15, 7)
 
         add("PPL", "3", "Tag 3 – Legs", "Rumänisches Kreuzheben Langhantel (RDL)", "Hamstrings", "kg", 2.5f, 2, 6, 9, 1)
         add("PPL", "3", "Tag 3 – Legs", "Bulgarian Split Squat Kurzhantel", "Quads", "kg", 2.0f, 2, 6, 9, 2)
@@ -273,6 +285,7 @@ object SeedData {
         add("PP_GK", "2", "Tag 2 – Pull", "Reverse Butterfly Maschine", "Hintere Schulter", "lbs", 5.0f, 2, 8, 12, 4)
         add("PP_GK", "2", "Tag 2 – Pull", "African Curl", "Bizeps", "kg", 1.0f, 2, 7, 10, 5)
         add("PP_GK", "2", "Tag 2 – Pull", "Recline / Sigma Curl Kurzhantel", "Bizeps", "kg", 1.0f, 2, 8, 11, 6)
+        add("PP_GK", "2", "Tag 2 – Pull", "Reverse Unterarm-Curls (Handgelenkstrecken)", "Unterarm & Griffkraft", "kg", 1.0f, 2, 10, 15, 7)
 
         add("PP_GK", "3", "Tag 3 – Ganzkörper", "Rumänisches Kreuzheben Langhantel (RDL)", "Hamstrings", "kg", 2.5f, 2, 6, 9, 1)
         add("PP_GK", "3", "Tag 3 – Ganzkörper", "Bulgarian Split Squat Kurzhantel", "Quads", "kg", 2.0f, 2, 6, 9, 2)
@@ -296,7 +309,7 @@ object SeedData {
         add("GK_3X", "2", "Tag 2 – GK B", "Sitzendes Rudern V-Griff Kabelzug", "Oberer Rücken", "lbs", 5.0f, 2, 6, 10, 4)
         add("GK_3X", "2", "Tag 2 – GK B", "Einarmiges Seitheben Kabelzug", "Seitliche Schulter", "lbs", 2.5f, 2, 8, 12, 5)
         add("GK_3X", "2", "Tag 2 – GK B", "Reverse Butterfly Maschine", "Hintere Schulter", "lbs", 5.0f, 2, 8, 12, 6)
-        add("GK_3X", "2", "Tag 2 – GK B", "Hüftadduktion Maschine", "Adduktoren", "lbs", 5.0f, 2, 8, 12, 7)
+        add("GK_3X", "2", "Tag 2 – GK B", "Unterarm-Curls (Handgelenkbeugen KH)", "Unterarm & Griffkraft", "kg", 1.0f, 2, 10, 15, 7)
 
         add("GK_3X", "3", "Tag 3 – GK C", "Einbeinige Beinpresse Maschine", "Quads", "lbs", 5.0f, 2, 8, 10, 1)
         add("GK_3X", "3", "Tag 3 – GK C", "Beinbeugen sitzend Maschine", "Hamstrings", "lbs", 5.0f, 2, 8, 12, 2)
@@ -429,192 +442,6 @@ object SeedData {
                 "Skyr, Whey und Haferflocken glatt rühren.",
                 "Über Nacht kalt stellen und mit Himbeeren toppen."
             ).joinToString("\n")
-        ),
-        RecipeEntity(
-            title = "High-Protein Hähnchen-Wraps (Chefkoch-Klassiker)",
-            category = "Quick",
-            prepMinutes = 15,
-            calories = 590,
-            protein = 54f,
-            carbs = 56f,
-            fat = 15f,
-            ingredientsText = listOf(
-                "2 Protein-Tortilla-Wraps",
-                "200 g Hühnerbruststreifen",
-                "100 g Skyr + Knoblauch & Kräuter",
-                "60 g Eisbergsalat, Paprika & Tomate",
-                "25 g Reibekäse light"
-            ).joinToString("\n"),
-            stepsText = listOf(
-                "Hähnchenstreifen mit Paprikapulver, Salz & Pfeffer scharf anbraten.",
-                "Wraps mit Knoblauch-Skyr bestreichen, mit Fleisch, Gemüse & Käse füllen.",
-                "Fest einrollen und kurz in der Pfanne oder im Kontaktgrill knusprig toasten."
-            ).joinToString("\n")
-        ),
-        RecipeEntity(
-            title = "Würzige Rindfleisch-Chili-Pfanne mit Reis",
-            category = "Meal Prep",
-            prepMinutes = 25,
-            calories = 670,
-            protein = 56f,
-            carbs = 68f,
-            fat = 18f,
-            ingredientsText = listOf(
-                "200 g mageres Rinderfaschiertes (5–7%)",
-                "80 g Basmatireis (trocken)",
-                "120 g Kidneybohnen & 60 g Mais",
-                "200 g passierte Tomaten & 1 Paprika",
-                "Kreuzkümmel, Chili, Knoblauch"
-            ).joinToString("\n"),
-            stepsText = listOf(
-                "Reis nach Packungsanleitung kochen.",
-                "Faschiertes mit gewürfelter Paprika scharf anbraten, passierte Tomaten, Bohnen & Mais dazugeben.",
-                "10 Min. sämig einkochen, kräftig abschmecken und mit Reis servieren."
-            ).joinToString("\n")
-        ),
-        RecipeEntity(
-            title = "Knusprige Ofenkartoffeln mit Kräuter-Skyr & Huhn",
-            category = "Meal Prep",
-            prepMinutes = 30,
-            calories = 610,
-            protein = 60f,
-            carbs = 62f,
-            fat = 12f,
-            ingredientsText = listOf(
-                "300 g Kartoffelspalten",
-                "220 g Hühnerbrustfilet",
-                "150 g Skyr + Schnittlauch, Knoblauch & Zitrone",
-                "1 TL Olivenöl, Rosmarin & Paprika"
-            ).joinToString("\n"),
-            stepsText = listOf(
-                "Kartoffelspalten mit Öl & Gewürzen mischen und bei 210 °C 25 Min. knusprig backen.",
-                "Hühnerbrust saftig anbraten und in Scheiben schneiden.",
-                "Skyr mit Kräutern & etwas Wasser cremig rühren und dazu servieren."
-            ).joinToString("\n")
-        ),
-        RecipeEntity(
-            title = "Protein-Kaiserschmarrn mit Skyr & Beeren",
-            category = "Frühstück",
-            prepMinutes = 14,
-            calories = 530,
-            protein = 48f,
-            carbs = 54f,
-            fat = 12f,
-            ingredientsText = listOf(
-                "2 Eier + 100 ml Eiklar",
-                "50 g Dinkelmehl oder Hafermehl",
-                "30 g Whey Isolat Vanille",
-                "100 g Skyr + 100 ml Milch 1,5%",
-                "80 g Blaubeeren"
-            ).joinToString("\n"),
-            stepsText = listOf(
-                "Alle Zutaten außer Beeren zu einem glatten Teig verrühren.",
-                "In beschichteter Pfanne bei mittlerer Hitze ausbacken, wenden und in Stücke zupfen.",
-                "Mit Beeren und etwas Zimt genießen."
-            ).joinToString("\n")
-        ),
-        RecipeEntity(
-            title = "Hähnchen-Curry mit Basmati & Brokkoli",
-            category = "Meal Prep",
-            prepMinutes = 22,
-            calories = 640,
-            protein = 58f,
-            carbs = 66f,
-            fat = 14f,
-            ingredientsText = listOf(
-                "220 g Hühnerbrust gewürfelt",
-                "80 g Basmatireis",
-                "150 g Brokkoli & 1 Karotte",
-                "100 ml Kokosmilch light + 1 EL Currypaste",
-                "50 ml Gemüsebrühe"
-            ).joinToString("\n"),
-            stepsText = listOf(
-                "Reis kochen. Huhn in der Pfanne goldbraun anbraten.",
-                "Currypaste kurz mitrösten, Gemüse, Brühe und Kokosmilch light angießen.",
-                "8–10 Min. köcheln lassen und über dem Reis anrichten."
-            ).joinToString("\n")
-        ),
-        RecipeEntity(
-            title = "High-Protein Pasta Bolognese (Mager)",
-            category = "Meal Prep",
-            prepMinutes = 20,
-            calories = 680,
-            protein = 56f,
-            carbs = 76f,
-            fat = 15f,
-            ingredientsText = listOf(
-                "90 g Vollkorn- oder High-Protein-Pasta",
-                "180 g mageres Rinderfaschiertes (5–7%)",
-                "250 g passierte Tomaten + 1 Zwiebel & Knoblauch",
-                "15 g Parmesan gerieben",
-                "Oregano & Basilikum"
-            ).joinToString("\n"),
-            stepsText = listOf(
-                "Pasta al dente kochen.",
-                "Zwiebel & Faschiertes scharf anbraten, passierte Tomaten und Kräuter zugeben und 10 Min. einkochen.",
-                "Mit Pasta mischen und Parmesan darüberstreuen."
-            ).joinToString("\n")
-        ),
-        RecipeEntity(
-            title = "Griechische Gyros-Reis-Bowl mit Tzatziki-Skyr",
-            category = "Meal Prep",
-            prepMinutes = 20,
-            calories = 630,
-            protein = 58f,
-            carbs = 60f,
-            fat = 16f,
-            ingredientsText = listOf(
-                "220 g Hähnchen- oder Putengeschnetzeltes + Gyrosgewürz",
-                "75 g Reis (trocken)",
-                "120 g Skyr + Gurke geraspelt + Knoblauch",
-                "30 g Feta light & Kirschtomaten"
-            ).joinToString("\n"),
-            stepsText = listOf(
-                "Reis kochen und Fleisch mit Gyrosgewürz knusprig braten.",
-                "Skyr mit ausgedrückter Gurke & Knoblauch zu Tzatziki verrühren.",
-                "Alles in einer Bowl anrichten und mit Feta toppen."
-            ).joinToString("\n")
-        ),
-        RecipeEntity(
-            title = "Pre-Workout Banana-Oat-Whey Shake",
-            category = "Pre/Post-Workout",
-            prepMinutes = 3,
-            calories = 420,
-            protein = 38f,
-            carbs = 56f,
-            fat = 5f,
-            ingredientsText = listOf(
-                "1 reife Banane (120 g)",
-                "40 g zarte Haferflocken",
-                "35 g Whey Isolat",
-                "300 ml Wasser oder fettarme Milch",
-                "1 Prise Salz (Pump)"
-            ).joinToString("\n"),
-            stepsText = listOf(
-                "Alle Zutaten in den Mixer oder Thermomix geben.",
-                "30 Sekunden cremig mixen und 45–60 Min. vor dem Training trinken."
-            ).joinToString("\n")
-        ),
-        RecipeEntity(
-            title = "Kürbis-Süßkartoffel-Blech mit Feta & Hähnchen",
-            category = "Meal Prep",
-            prepMinutes = 30,
-            calories = 595,
-            protein = 57f,
-            carbs = 50f,
-            fat = 17f,
-            ingredientsText = listOf(
-                "200 g Hokkaido-Kürbis in Spalten",
-                "150 g Süßkartoffelwürfel",
-                "210 g Hähnchenbrust",
-                "40 g Feta light",
-                "100 g Knoblauch-Skyr-Dip"
-            ).joinToString("\n"),
-            stepsText = listOf(
-                "Kürbis und Süßkartoffel gewürzt bei 200 °C 25 Min. im Ofen rösten.",
-                "Hähnchen anbraten oder die letzten 15 Min. mit aufs Blech legen.",
-                "Mit zerbröseltem Feta und Skyr-Dip servieren."
-            ).joinToString("\n")
         )
     )
 
@@ -624,9 +451,8 @@ object SeedData {
         SavedFoodEntity(name = "Rinderfaschiertes mager (7% Fett)", brand = "Metzger / Supermarkt", kcalPer100g = 152f, proteinPer100g = 21.0f, carbsPer100g = 0f, fatPer100g = 7.0f, defaultPortionGrams = 220f, isPinned = false),
         SavedFoodEntity(name = "Süßkartoffel (roh)", brand = "Frisch", kcalPer100g = 86f, proteinPer100g = 1.6f, carbsPer100g = 20.1f, fatPer100g = 0.1f, defaultPortionGrams = 220f, isPinned = false),
         SavedFoodEntity(name = "Feta Light (9% Fett)", brand = "Salakis", kcalPer100g = 165f, proteinPer100g = 19.0f, carbsPer100g = 0.8f, fatPer100g = 9.0f, defaultPortionGrams = 40f, isPinned = false),
-        SavedFoodEntity(name = "Hühnerbrustfilet (roh)", brand = "Frisch", kcalPer100g = 110f, proteinPer100g = 23.0f, carbsPer100g = 0f, fatPer100g = 1.5f, defaultPortionGrams = 220f, isPinned = true),
-        SavedFoodEntity(name = "Haferflocken zart", brand = "Standard", kcalPer100g = 372f, proteinPer100g = 13.5f, carbsPer100g = 58.7f, fatPer100g = 7.0f, defaultPortionGrams = 60f, isPinned = false),
-        SavedFoodEntity(name = "Reispudding Instant", brand = "Rühl24 / ESN", kcalPer100g = 355f, proteinPer100g = 7.5f, carbsPer100g = 78.0f, fatPer100g = 0.8f, defaultPortionGrams = 75f, isPinned = false)
+        SavedFoodEntity(name = "Haferflocken zart", brand = "Standard", kcalPer100g = 372f, proteinPer100g = 13.5f, carbsPer100g = 58.7f, fatPer100g = 7.0f, defaultPortionGrams = 80f, isPinned = true),
+        SavedFoodEntity(name = "Protein-Müsli Knusper", brand = "Eigenes / Scan", kcalPer100g = 385f, proteinPer100g = 24.0f, carbsPer100g = 48.0f, fatPer100g = 9.5f, defaultPortionGrams = 80f, isPinned = true)
     )
 
     fun defaultComboMeals(): List<ComboMealEntity> = listOf(

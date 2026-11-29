@@ -8,6 +8,7 @@ import com.apexfit.app.data.*
 import com.apexfit.app.domain.HabitStreakEngine
 import com.apexfit.app.health.HealthConnectManager
 import com.apexfit.app.health.HealthSummary
+import com.apexfit.app.network.BodyFatPhotoEstimate
 import com.apexfit.app.network.ImportedRecipeResult
 import com.apexfit.app.network.NutritionAiService
 import com.apexfit.app.network.PhotoMealEstimate
@@ -125,6 +126,9 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     private val _photoEstimate = MutableStateFlow<PhotoMealEstimate?>(null)
     val photoEstimate: StateFlow<PhotoMealEstimate?> = _photoEstimate.asStateFlow()
 
+    private val _bodyFatPhotoEstimate = MutableStateFlow<BodyFatPhotoEstimate?>(null)
+    val bodyFatPhotoEstimate: StateFlow<BodyFatPhotoEstimate?> = _bodyFatPhotoEstimate.asStateFlow()
+
     private val _isLoadingExternal = MutableStateFlow(false)
     val isLoadingExternal: StateFlow<Boolean> = _isLoadingExternal.asStateFlow()
 
@@ -184,6 +188,14 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                         visualType = SeedData.visualTypeForMuscle(ex.muscleGroup)
                     )
                 )
+            }
+            // Neue "Unterarm & Griffkraft"-Übungen ergänzen, falls noch nicht vorhanden
+            val existingNames = existing.map { it.name }.toSet()
+            val newForearmExercises = SeedData.defaultExerciseCatalog().filter {
+                it.muscleGroup == "Unterarm & Griffkraft" && it.name !in existingNames
+            }
+            if (newForearmExercises.isNotEmpty()) {
+                dao.insertExercises(newForearmExercises)
             }
         }
         if (dao.countTemplates() == 0) {
@@ -299,6 +311,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
             val lower = focusPrompt.lowercase()
             val wantsBack = lower.contains("rücken") || lower.contains("ruecken") || lower.contains("lat") || lower.contains("back") || lower.isBlank()
             val wantsTriceps = lower.contains("trizeps") || lower.contains("triceps") || lower.contains("arm") || lower.isBlank()
+            val wantsForearms = lower.contains("unterarm") || lower.contains("griff") || lower.contains("grip")
             val wantsBiceps = lower.contains("bizeps") || lower.contains("biceps")
             val wantsShoulders = lower.contains("schulter") || lower.contains("seitheben") || lower.contains("delt")
             val wantsChest = lower.contains("brust") || lower.contains("chest")
@@ -307,6 +320,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
             val focusGroups = buildSet {
                 if (wantsBack) addAll(listOf("Latissimus", "Oberer Rücken", "Hintere Schulter"))
                 if (wantsTriceps) add("Trizeps")
+                if (wantsForearms) add("Unterarm & Griffkraft")
                 if (wantsBiceps) add("Bizeps")
                 if (wantsShoulders) {
                     add("Seitliche Schulter")
@@ -776,6 +790,16 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
             _isLoadingExternal.value = false
         }
     }
+
+    fun estimateBodyFatFromPhoto(bitmap: Bitmap, isMale: Boolean, weightKg: Float, heightCm: Int) {
+        viewModelScope.launch {
+            _isLoadingExternal.value = true
+            _bodyFatPhotoEstimate.value = NutritionAiService.estimateBodyFatFromPhoto(bitmap, isMale, weightKg, heightCm)
+            _isLoadingExternal.value = false
+        }
+    }
+
+    fun clearBodyFatPhotoEstimate() { _bodyFatPhotoEstimate.value = null }
 
     fun searchOnlineProducts(query: String) {
         viewModelScope.launch {

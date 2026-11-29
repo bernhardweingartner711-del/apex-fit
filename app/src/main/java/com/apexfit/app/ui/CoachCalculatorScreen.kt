@@ -1,6 +1,9 @@
 package com.apexfit.app.ui
 
 import android.content.Context
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -108,7 +111,7 @@ private fun evaluateGoalCoach(
             reason = "Du hältst dein Gewicht stabil (~${"%.1f".format(currentWeightKg)} kg), hältst Protein hoch und verbesserst über Progression deine Form Richtung ${"%.0f".format(safeTargetKfa)}% KFA.",
             targetWeightKg = currentWeightKg,
             estimatedWeeks = 8,
-            actionTip = "Fokus: Erhaltungskalorien, ≥ 2,0 g Protein/kg und klare Steigerung im Training."
+            actionTip = "Fokus: Erhaltungskalorien, 2,0 g Protein/kg, 0,8 g Fett/kg, Rest Carbs."
         )
         kfaDiff > 1.2f || (goalId != "BULK" && currentKfa > bulkUpperLimit) -> {
             val kgToLose = (currentWeightKg - targetWeightForKfa).coerceAtLeast(1.0f)
@@ -192,6 +195,8 @@ fun CoachCalculatorScreen(
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("apex_coach_prefs", Context.MODE_PRIVATE) }
+    val photoKfaEstimate by vm.bodyFatPhotoEstimate.collectAsState()
+    val isLoading by vm.isLoadingExternal.collectAsState()
 
     val goalOptions = remember {
         listOf(
@@ -223,8 +228,15 @@ fun CoachCalculatorScreen(
     var quickWeightInput by remember { mutableStateOf(profile.weightKg.toString()) }
 
     val activeWeightKg = weightLogs.firstOrNull()?.weightKg ?: (weightStr.replace(",", ".").toFloatOrNull() ?: profile.weightKg)
+    val activeHeightCm = heightStr.toIntOrNull() ?: profile.heightCm
     val strengthTrend = remember(allSets) { ProgressAnalytics.overallStrengthTrendPercent(allSets) }
     val hasTodayException = dayExceptions.any { it.date == LocalDate.now().toString() }
+
+    val kfaPhotoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp: Bitmap? ->
+        if (bmp != null) {
+            vm.estimateBodyFatFromPhoto(bmp, isMale, activeWeightKg, activeHeightCm)
+        }
+    }
 
     val coachAdvice = remember(selectedGoalId, activeWeightKg, currentKfa, targetKfa, isMale, strengthTrend) {
         evaluateGoalCoach(selectedGoalId, activeWeightKg, currentKfa, targetKfa, isMale, strengthTrend)
@@ -259,7 +271,6 @@ fun CoachCalculatorScreen(
         }
     }
 
-    // 7-Tage Statistik-Daten wie in den MCI-Screenshots
     val last7Dates = remember { (6 downTo 0).map { LocalDate.now().minusDays(it.toLong()) } }
     val shortDayLabels = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
     val dayNumLabels = last7Dates.map { it.dayOfMonth.toString() }
@@ -267,6 +278,34 @@ fun CoachCalculatorScreen(
     val prot7d = last7Dates.map { d -> recentFoodLogs.filter { it.date == d.toString() }.sumOf { it.protein.toDouble() }.toFloat() }
     val carbs7d = last7Dates.map { d -> recentFoodLogs.filter { it.date == d.toString() }.sumOf { it.carbs.toDouble() }.toFloat() }
     val fat7d = last7Dates.map { d -> recentFoodLogs.filter { it.date == d.toString() }.sumOf { it.fat.toDouble() }.toFloat() }
+
+    photoKfaEstimate?.let { est ->
+        AlertDialog(
+            onDismissRequest = { vm.clearBodyFatPhotoEstimate() },
+            containerColor = CardBg,
+            title = { Text("KI-Körperfett-Schätzung") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Geschätzter KFA: ${"%.1f".format(est.estimatedKfaPercent)} %",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = AccentGreen,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(est.confidenceNote, style = MaterialTheme.typography.bodySmall, color = MutedText)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    currentKfa = est.estimatedKfaPercent.roundToInt().toFloat()
+                    prefs.edit().putFloat("current_kfa", currentKfa).apply()
+                    vm.clearBodyFatPhotoEstimate()
+                }) { Text("Übernehmen") }
+            },
+            dismissButton = { TextButton(onClick = { vm.clearBodyFatPhotoEstimate() }) { Text("Verwerfen") } }
+        )
+    }
 
     if (showNavyDialog) {
         var waistStr by remember { mutableStateOf("84") }
@@ -322,7 +361,6 @@ fun CoachCalculatorScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. MCI-Stil Statistiken (Letzte 7 Tage: Gewicht, Kalorien, Proteine, Kohlenhydrate, Fette)
         item {
             val sortedWeights = remember(weightLogs) { weightLogs.sortedBy { it.date }.takeLast(7) }
             val avgKcal = kcal7d.average().roundToInt()
@@ -405,16 +443,23 @@ fun CoachCalculatorScreen(
             }
         }
 
-        // 2. Ziel-, KFA- & Leistungs-Coach
         item {
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Ziel- & Leistungs-Coach", style = MaterialTheme.typography.titleMedium, color = AccentGreen)
-                        OutlinedButton(onClick = { showNavyDialog = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
-                            Text("Maßband-KFA", style = MaterialTheme.typography.labelSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilledTonalButton(
+                                onClick = { kfaPhotoLauncher.launch(null) },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) { Text("KI-Foto-KFA", style = MaterialTheme.typography.labelSmall) }
+                            OutlinedButton(
+                                onClick = { showNavyDialog = true },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) { Text("Maßband", style = MaterialTheme.typography.labelSmall) }
                         }
                     }
+                    if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         goalOptions.forEach { opt ->
@@ -533,7 +578,6 @@ fun CoachCalculatorScreen(
             }
         }
 
-        // 3. Wochen-Check-in
         item {
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -570,7 +614,6 @@ fun CoachCalculatorScreen(
             }
         }
 
-        // 4. Körperdaten, Alltags-Aktivität & Makro-Rechner
         item {
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
