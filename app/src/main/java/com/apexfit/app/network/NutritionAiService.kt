@@ -495,19 +495,19 @@ object NutritionAiService {
         }
     }
 
-    private fun parseIsoDurationMinutes(iso: String?): Int {
-        if (iso.isNullOrBlank()) return 25
-        val hours = Regex("(\d+)H").find(iso)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-        val mins = Regex("(\d+)M").find(iso)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-        val total = hours * 60 + mins
-        return if (total > 0) total else 25
-    }
+private fun parseIsoDurationMinutes(iso: String?): Int {
+    if (iso.isNullOrBlank()) return 25
+    val hours = Regex("""(\d+)H""").find(iso)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    val mins = Regex("""(\d+)M""").find(iso)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    val total = hours * 60 + mins
+    return if (total > 0) total else 25
+}
 
-    private fun extractLeadingNumber(raw: String?): Float? {
-        if (raw.isNullOrBlank()) return null
-        val match = Regex("\d+(?:[.,]\d+)?").find(raw) ?: return null
-        return match.value.replace(",", ".").toFloatOrNull()
-    }
+private fun extractLeadingNumber(raw: String?): Float? {
+    if (raw.isNullOrBlank()) return null
+    val match = Regex("""\d+(?:[.,]\d+)?""").find(raw) ?: return null
+    return match.value.replace(",", ".").toFloatOrNull()
+}
 
     suspend fun analyzeMealPhoto(bitmap: Bitmap, userHint: String): PhotoMealEstimate = withContext(Dispatchers.IO) {
         val apiKey = BuildConfig.GEMINI_API_KEY
