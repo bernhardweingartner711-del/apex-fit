@@ -40,7 +40,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.apexfit.app.data.UserProfileEntity
 import com.apexfit.app.health.HealthSummary
 import com.apexfit.app.network.NutritionAiService
-import com.apexfit.app.network.SplitActionProposal
 import com.apexfit.app.ui.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -79,10 +78,48 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class LocalSplitProposal(
+    val newSplitCode: String?,
+    val focusPrompt: String?,
+    val summaryLabel: String
+)
+
+private fun detectLocalSplitProposal(userText: String): LocalSplitProposal? {
+    val lower = userText.lowercase()
+    val detectedSplit: String? = when {
+        lower.contains("ppl") || lower.contains("push pull legs") || lower.contains("push / pull / legs") -> "PPL"
+        lower.contains("3x") || lower.contains("ganzkörper") || lower.contains("ganzkoerper") -> "GK_3X"
+        lower.contains("upper") || lower.contains("lower") || lower.contains("ul_gk") -> "UL_GK"
+        lower.contains("pp_gk") || lower.contains("push / pull / gk") -> "PP_GK"
+        else -> null
+    }
+    val hasFocus = lower.contains("trizeps") || lower.contains("rücken") || lower.contains("ruecken") ||
+        lower.contains("schulter") || lower.contains("bizeps") || lower.contains("unterarm") ||
+        lower.contains("quad") || lower.contains("weniger") || lower.contains("mehr") || lower.contains("satz")
+
+    if (detectedSplit == null && !hasFocus) return null
+
+    val splitLabel = when (detectedSplit) {
+        "PPL" -> "Push / Pull / Legs"
+        "GK_3X" -> "3x Ganzkörper"
+        "UL_GK" -> "Upper / Lower / GK"
+        "PP_GK" -> "Push / Pull / GK"
+        else -> "Aktueller Split"
+    }
+    val summary = if (detectedSplit != null && hasFocus) {
+        "Auf $splitLabel wechseln & Fokus anwenden"
+    } else if (detectedSplit != null) {
+        "Split auf $splitLabel wechseln"
+    } else {
+        "Satzvolumen auf Wunsch-Fokus anpassen"
+    }
+    return LocalSplitProposal(detectedSplit, if (hasFocus) userText else null, summary)
+}
+
 private data class MiniChatMessage(
     val role: String,
     val fullText: String,
-    val splitAction: SplitActionProposal? = null,
+    val splitAction: LocalSplitProposal? = null,
     val animateTyping: Boolean = false
 )
 
@@ -90,8 +127,8 @@ private data class MiniChatMessage(
 private fun SmoothAssistantBubble(
     text: String,
     animateTyping: Boolean,
-    splitAction: SplitActionProposal?,
-    onApplySplitProposal: (SplitActionProposal) -> Unit
+    splitAction: LocalSplitProposal?,
+    onApplySplitProposal: (LocalSplitProposal) -> Unit
 ) {
     var visibleCount by remember(text, animateTyping) {
         mutableIntStateOf(if (animateTyping) 1 else text.length)
@@ -140,7 +177,7 @@ private fun MiniGeminiDialog(
     todayProteinG: Float,
     todayCaffeineMg: Int,
     healthSummary: HealthSummary,
-    onApplySplitProposal: (SplitActionProposal) -> Unit,
+    onApplySplitProposal: (LocalSplitProposal) -> Unit,
     onDismiss: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -181,6 +218,7 @@ private fun MiniGeminiDialog(
         inputText = ""
         isThinking = true
 
+        val proposal = detectLocalSplitProposal(q)
         val wantsDirectChange = q.lowercase().contains("wechsel") ||
             q.lowercase().contains("änder") ||
             q.lowercase().contains("aender") ||
@@ -191,20 +229,19 @@ private fun MiniGeminiDialog(
 
         val historySnapshot = messages.dropLast(1).map { it.role to it.fullText }
         scope.launch {
-            val reply = NutritionAiService.askFitnessCoachAssistant(
+            val replyText = NutritionAiService.askFitnessCoachAssistant(
                 question = q,
                 contextSummary = contextSummary,
-                chatHistory = historySnapshot,
-                applyImmediately = wantsDirectChange
+                chatHistory = historySnapshot
             )
-            if (wantsDirectChange && reply.splitAction != null) {
-                onApplySplitProposal(reply.splitAction)
+            if (wantsDirectChange && proposal != null) {
+                onApplySplitProposal(proposal)
             }
             messages.add(
                 MiniChatMessage(
                     role = "assistant",
-                    fullText = reply.message,
-                    splitAction = if (wantsDirectChange) null else reply.splitAction,
+                    fullText = replyText,
+                    splitAction = if (wantsDirectChange) null else proposal,
                     animateTyping = true
                 )
             )
