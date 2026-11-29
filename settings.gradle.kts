@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "ApexFit"
 include(":app")
+ 
