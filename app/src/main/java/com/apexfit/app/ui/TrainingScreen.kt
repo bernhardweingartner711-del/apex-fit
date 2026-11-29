@@ -30,6 +30,68 @@ import kotlin.math.roundToInt
 
 private data class CardioQuickPreset(val name: String, val kcalPerMinPer80Kg: Float, val usesDistance: Boolean)
 
+private val englishToGermanExerciseTerms = listOf(
+    "leg extension" to listOf("beinstrecker"),
+    "leg curl" to listOf("beinbeugen", "beinbeuger"),
+    "leg press" to listOf("beinpresse"),
+    "squat" to listOf("kniebeuge", "squat"),
+    "deadlift" to listOf("kreuzheben", "rdl"),
+    "rdl" to listOf("rumänisches kreuzheben", "rdl"),
+    "lunge" to listOf("ausfallschritt", "split squat"),
+    "calf raise" to listOf("wadenheben"),
+    "calves" to listOf("waden"),
+    "adductor" to listOf("adduktion", "adduktor"),
+    "abductor" to listOf("abduktion", "abduktor"),
+    "glute" to listOf("glute", "hip thrust", "hyperextension"),
+    "bench press" to listOf("bankdrücken", "flachbankdrücken", "schrägbankdrücken"),
+    "incline press" to listOf("schrägbankdrücken", "incline"),
+    "chest press" to listOf("brustpresse"),
+    "chest fly" to listOf("fly", "butterfly"),
+    "pushup" to listOf("liegestütze"),
+    "push up" to listOf("liegestütze"),
+    "lat pulldown" to listOf("latzug", "lat pulldown"),
+    "pulldown" to listOf("latzug", "pulldown"),
+    "pullup" to listOf("klimmzüge"),
+    "pull up" to listOf("klimmzüge"),
+    "chin up" to listOf("klimmzüge", "chin-up"),
+    "pullover" to listOf("überzüge", "pullover"),
+    "row" to listOf("rudern", "row"),
+    "shrug" to listOf("shrug", "kelso"),
+    "lateral raise" to listOf("seitheben", "lateral raise"),
+    "rear delt" to listOf("hintere schulter", "reverse butterfly", "face pull", "rear delt"),
+    "shoulder press" to listOf("schulterdrücken", "schulterpresse", "overhead press"),
+    "overhead press" to listOf("schulterdrücken", "overhead press"),
+    "front raise" to listOf("frontheben"),
+    "bicep curl" to listOf("curl", "bizeps"),
+    "biceps" to listOf("bizeps", "curl"),
+    "hammer curl" to listOf("hammer curl"),
+    "preacher curl" to listOf("preacher", "scott"),
+    "tricep" to listOf("trizeps", "dip", "french press", "pushdown"),
+    "triceps" to listOf("trizeps", "dip", "french press", "pushdown"),
+    "pushdown" to listOf("trizepsdrücken", "pushdown"),
+    "skullcrusher" to listOf("french press", "skullcrusher"),
+    "forearm" to listOf("unterarm", "griffkraft"),
+    "wrist curl" to listOf("unterarm-curl", "handgelenk"),
+    "back" to listOf("rücken", "latzug", "rudern", "klimmzüge"),
+    "chest" to listOf("brust", "bankdrücken", "butterfly"),
+    "shoulder" to listOf("schulter", "seitheben"),
+    "legs" to listOf("bein", "kniebeuge", "quads", "hamstrings")
+)
+
+private fun matchesExerciseSearch(ex: ExerciseCatalogEntity, query: String): Boolean {
+    val q = query.trim().lowercase()
+    if (q.isEmpty()) return true
+    val target = "${ex.name} ${ex.muscleGroup} ${ex.equipment}".lowercase()
+    if (target.contains(q)) return true
+
+    for ((en, deList) in englishToGermanExerciseTerms) {
+        if (q.contains(en) || en.contains(q)) {
+            if (deList.any { target.contains(it) }) return true
+        }
+    }
+    return false
+}
+
 @Composable
 fun TrainingOverloadScreen(
     vm: ApexViewModel,
@@ -228,8 +290,14 @@ fun TrainingOverloadScreen(
             containerColor = CardBg,
             title = { Text(tmpl.exerciseName, style = MaterialTheme.typography.titleMedium) },
             text = {
-                LazyColumn(modifier = Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item { ExerciseVisualCanvas(visualType = visualType, muscleGroup = tmpl.muscleGroup) }
+                LazyColumn(modifier = Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item {
+                        ExerciseVisualCanvas(
+                            visualType = visualType,
+                            muscleGroup = tmpl.muscleGroup,
+                            exerciseName = tmpl.exerciseName
+                        )
+                    }
                     item {
                         Text("Ausführung", style = MaterialTheme.typography.titleSmall, color = AccentGreen)
                         Spacer(Modifier.height(4.dp))
@@ -275,12 +343,14 @@ fun TrainingOverloadScreen(
         )
     }
 
+    // Übung tauschen: Unterstützt deutsche UND englische Suche (z. B. "leg extension" -> Beinstrecker) über alle Muskeln
     swapTargetTemplate?.let { tmpl ->
         var chosenMuscle by remember(tmpl) { mutableStateOf(tmpl.muscleGroup) }
         var searchInSwap by remember { mutableStateOf("") }
-        val candidates = catalog.filter {
-            it.muscleGroup.equals(chosenMuscle, ignoreCase = true) &&
-                (searchInSwap.isBlank() || it.name.contains(searchInSwap, ignoreCase = true))
+        val candidates = if (searchInSwap.isNotBlank()) {
+            catalog.filter { matchesExerciseSearch(it, searchInSwap) }
+        } else {
+            catalog.filter { it.muscleGroup.equals(chosenMuscle, ignoreCase = true) }
         }
 
         AlertDialog(
@@ -289,13 +359,22 @@ fun TrainingOverloadScreen(
             title = { Text("Übung tauschen (${candidates.size})") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Aktuell: ${tmpl.exerciseName} (${tmpl.muscleGroup}). Wähle einen beliebigen Muskel:", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                    Text("Aktuell: ${tmpl.exerciseName} (${tmpl.muscleGroup}). Muskel wählen oder auf Deutsch/Englisch suchen:", style = MaterialTheme.typography.bodySmall, color = MutedText)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(SeedData.allMuscleGroups) { m ->
-                            FilterChip(selected = chosenMuscle == m, onClick = { chosenMuscle = m }, label = { Text(m, style = MaterialTheme.typography.labelSmall) })
+                            FilterChip(selected = chosenMuscle == m && searchInSwap.isBlank(), onClick = {
+                                chosenMuscle = m
+                                searchInSwap = ""
+                            }, label = { Text(m, style = MaterialTheme.typography.labelSmall) })
                         }
                     }
-                    OutlinedTextField(value = searchInSwap, onValueChange = { searchInSwap = it }, label = { Text("Übung filtern...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = searchInSwap,
+                        onValueChange = { searchInSwap = it },
+                        label = { Text("Suche (z. B. Leg Extension, Beinstrecker)...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     LazyColumn(modifier = Modifier.heightIn(max = 310.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(candidates, key = { it.id }) { alt ->
                             McSlot(modifier = Modifier.fillMaxWidth().clickable {
@@ -307,6 +386,7 @@ fun TrainingOverloadScreen(
                                         visualType = alt.visualType.ifBlank { SeedData.visualTypeForMuscle(alt.muscleGroup) },
                                         muscleGroup = alt.muscleGroup,
                                         compact = true,
+                                        exerciseName = alt.name,
                                         modifier = Modifier.width(105.dp)
                                     )
                                     Column(Modifier.weight(1f)) {
@@ -375,12 +455,14 @@ fun TrainingOverloadScreen(
         )
     }
 
+    // Übung hinzufügen: Ebenfalls mit Deutsch/Englisch-Suche über alle Muskeln
     addExerciseDayTarget?.let { (dayCode, dayTitle) ->
         var search by remember { mutableStateOf("") }
         var muscleFilter by remember { mutableStateOf(SeedData.allMuscleGroups.first()) }
-        val filtered = catalog.filter {
-            it.muscleGroup.equals(muscleFilter, ignoreCase = true) &&
-                (search.isBlank() || it.name.contains(search, ignoreCase = true))
+        val filtered = if (search.isNotBlank()) {
+            catalog.filter { matchesExerciseSearch(it, search) }
+        } else {
+            catalog.filter { it.muscleGroup.equals(muscleFilter, ignoreCase = true) }
         }
         AlertDialog(
             onDismissRequest = { addExerciseDayTarget = null },
@@ -388,9 +470,20 @@ fun TrainingOverloadScreen(
             title = { Text("Übung zu $dayTitle (${filtered.size})") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Suchen...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        label = { Text("Suche (z. B. Leg Extension, Beinstrecker)...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(SeedData.allMuscleGroups) { m -> FilterChip(selected = muscleFilter == m, onClick = { muscleFilter = m }, label = { Text(m, style = MaterialTheme.typography.labelSmall) }) }
+                        items(SeedData.allMuscleGroups) { m ->
+                            FilterChip(selected = muscleFilter == m && search.isBlank(), onClick = {
+                                muscleFilter = m
+                                search = ""
+                            }, label = { Text(m, style = MaterialTheme.typography.labelSmall) })
+                        }
                     }
                     LazyColumn(modifier = Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(filtered, key = { it.id }) { ex ->
@@ -403,6 +496,7 @@ fun TrainingOverloadScreen(
                                         visualType = ex.visualType.ifBlank { SeedData.visualTypeForMuscle(ex.muscleGroup) },
                                         muscleGroup = ex.muscleGroup,
                                         compact = true,
+                                        exerciseName = ex.name,
                                         modifier = Modifier.width(105.dp)
                                     )
                                     Column(Modifier.weight(1f)) {
@@ -615,7 +709,13 @@ fun TrainingOverloadScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        ExerciseVisualCanvas(visualType = visualType, muscleGroup = ex.muscleGroup, compact = true, modifier = Modifier.weight(1.1f))
+                                        ExerciseVisualCanvas(
+                                            visualType = visualType,
+                                            muscleGroup = ex.muscleGroup,
+                                            compact = true,
+                                            exerciseName = ex.exerciseName,
+                                            modifier = Modifier.weight(1.1f)
+                                        )
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(advice.actionTitle, style = MaterialTheme.typography.labelSmall, color = AccentGreen, fontWeight = FontWeight.Bold)
                                             Text("Tippen für Ausführung & Verlauf", style = MaterialTheme.typography.bodySmall, color = MutedText)

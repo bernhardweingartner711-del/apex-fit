@@ -397,7 +397,7 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                 TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("APEX FIT", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen)
+                            Text("APEX FIT 4.3", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen)
                             Spacer(Modifier.width(8.dp))
                             AssistChip(
                                 onClick = {

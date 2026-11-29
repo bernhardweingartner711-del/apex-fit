@@ -1,29 +1,38 @@
 package com.apexfit.app.ui
 
 import android.content.Context
-import androidx.compose.animation.core.*
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.apexfit.app.network.ExerciseMediaRepository
+import com.apexfit.app.network.ExercisePhotoPair
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 data class ApexPalette(
@@ -121,7 +130,7 @@ enum class ApexThemeId(
 }
 
 object ApexThemeState {
-    private const val PREFS_NAME = "apex_theme_prefs_v391"
+    private const val PREFS_NAME = "apex_theme_prefs_v41"
     private const val KEY_THEME = "selected_theme"
 
     var activeTheme by mutableStateOf(ApexThemeId.NOIR_GOLD_LILAC)
@@ -158,10 +167,10 @@ val MutedText: Color get() = ApexThemeState.current.mutedText
 
 val McShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(22.dp)
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(26.dp)
 )
 
 val McTypography = Typography(
@@ -185,7 +194,7 @@ fun McCard(
 ) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = BorderStroke(1.dp, borderColor),
         content = content
@@ -201,7 +210,7 @@ fun McSlot(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),
         content = content
@@ -429,242 +438,111 @@ fun ApexLineChart(
     }
 }
 
+/**
+ * Echte Übungsfotos aus free-exercise-db mit flüssiger Start- <-> Endpositions-Animation.
+ * Kein Strichmännchen-Canvas mehr!
+ */
 @Composable
 fun ExerciseVisualCanvas(
     visualType: String,
     muscleGroup: String,
     modifier: Modifier = Modifier,
-    compact: Boolean = false
+    compact: Boolean = false,
+    exerciseName: String = ""
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "ex_anim")
-    val animPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "motion_phase"
-    )
+    val context = LocalContext.current
+    var photoPair by remember(exerciseName, muscleGroup, visualType) { mutableStateOf<ExercisePhotoPair?>(null) }
+    var isLoading by remember(exerciseName, muscleGroup, visualType) { mutableStateOf(true) }
+    var showEndFrame by remember(exerciseName, muscleGroup, visualType) { mutableStateOf(false) }
 
-    val bg = SurfaceAlt
-    val figLight = Color(0xFF9E98B0)
-    val figDark = Color(0xFF4A465C)
-    val accent = AccentGreen
-    val secondary = AccentBlue
-    val rackCol = Color(0xFF5D5870)
-    val boxHeight = if (compact) 84.dp else 156.dp
+    LaunchedEffect(exerciseName, muscleGroup, visualType) {
+        isLoading = true
+        photoPair = ExerciseMediaRepository.loadExercisePhotos(
+            context = context,
+            exerciseName = exerciseName,
+            muscleGroup = muscleGroup,
+            visualType = visualType
+        )
+        isLoading = false
+    }
 
-    Box(modifier = modifier.fillMaxWidth().height(boxHeight)) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val cx = w * 0.54f
-            val floorY = h * 0.88f
-            val s = (h / 156f).coerceIn(0.56f, 1.25f)
-
-            fun draw3DCapsule(a: Offset, b: Offset, radiusPx: Float, primaryCol: Color) {
-                val brush = Brush.linearGradient(
-                    colors = listOf(primaryCol.copy(alpha = 0.95f), figDark.copy(alpha = 0.85f)),
-                    start = a,
-                    end = b
-                )
-                drawLine(brush = brush, start = a, end = b, strokeWidth = radiusPx * 2f, cap = StrokeCap.Round)
-                drawCircle(color = figLight.copy(alpha = 0.7f), radius = radiusPx * 0.72f, center = a)
-                drawCircle(color = figLight.copy(alpha = 0.7f), radius = radiusPx * 0.72f, center = b)
-            }
-
-            drawRoundRect(
-                brush = Brush.verticalGradient(listOf(bg, bg.copy(alpha = 0.72f))),
-                size = size,
-                cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
-            )
-            drawLine(color = rackCol.copy(alpha = 0.55f), start = Offset(w * 0.10f, floorY), end = Offset(w * 0.90f, floorY), strokeWidth = 2.5f * s, cap = StrokeCap.Round)
-
-            val p = animPhase
-
-            when (visualType) {
-                "INCLINE_PRESS", "FLAT_PRESS", "FLY", "PRESS" -> {
-                    val tilt = if (visualType == "FLAT_PRESS" || visualType == "FLY") 0f else 14f * s
-                    val benchStart = Offset(cx - 44f * s, floorY - 14f * s)
-                    val benchEnd = Offset(cx + 34f * s, floorY - (24f * s + tilt))
-                    draw3DCapsule(benchStart, benchEnd, 4.5f * s, rackCol)
-
-                    val head = Offset(cx + 30f * s, benchEnd.y - 11f * s)
-                    val shoulder = Offset(cx + 16f * s, benchEnd.y - 2f * s)
-                    val hip = Offset(cx - 22f * s, benchStart.y - 6f * s)
-                    val knee = Offset(cx - 38f * s, floorY - 16f * s)
-                    val foot = Offset(cx - 38f * s, floorY)
-
-                    draw3DCapsule(hip, knee, 4.2f * s, figDark)
-                    draw3DCapsule(knee, foot, 3.6f * s, figLight)
-                    draw3DCapsule(hip, shoulder, 6.2f * s, figLight)
-                    drawCircle(color = figLight, radius = 7.5f * s, center = head)
-
-                    val lift = p * 22f * s
-                    val elbow = Offset(cx + 18f * s, shoulder.y - 12f * s - lift * 0.45f)
-                    val hand = Offset(cx + 12f * s, shoulder.y - 24f * s - lift)
-                    draw3DCapsule(shoulder, elbow, 3.6f * s, figLight)
-                    draw3DCapsule(elbow, hand, 3.2f * s, figLight)
-                    drawCircle(color = accent, radius = 6.5f * s, center = shoulder)
-
-                    if (visualType == "FLY") {
-                        val spread = (1f - p) * 18f * s
-                        drawCircle(color = secondary, radius = 5f * s, center = Offset(hand.x - spread, hand.y))
-                        drawCircle(color = secondary, radius = 5f * s, center = Offset(hand.x + spread, hand.y))
-                    } else {
-                        drawLine(color = secondary, start = Offset(hand.x - 22f * s, hand.y), end = Offset(hand.x + 22f * s, hand.y), strokeWidth = 4.5f * s, cap = StrokeCap.Round)
-                    }
-                }
-
-                "PULL_VERT" -> {
-                    val barY = h * 0.14f
-                    drawLine(color = rackCol, start = Offset(cx - 44f * s, barY), end = Offset(cx + 44f * s, barY), strokeWidth = 4.5f * s, cap = StrokeCap.Round)
-                    val head = Offset(cx, barY + 26f * s)
-                    val shoulder = Offset(cx, barY + 38f * s)
-                    val hip = Offset(cx, barY + 72f * s)
-                    val foot = Offset(cx, floorY)
-
-                    draw3DCapsule(hip, foot, 4.2f * s, figDark)
-                    draw3DCapsule(hip, shoulder, 6.4f * s, figLight)
-                    drawCircle(color = figLight, radius = 7.5f * s, center = head)
-
-                    val pullY = p * 20f * s
-                    val handL = Offset(cx - 24f * s, barY + 4f * s + pullY)
-                    val handR = Offset(cx + 24f * s, barY + 4f * s + pullY)
-                    draw3DCapsule(shoulder, handL, 3.4f * s, figLight)
-                    draw3DCapsule(shoulder, handR, 3.4f * s, figLight)
-                    drawCircle(color = accent, radius = 6.5f * s, center = Offset(cx - 10f * s, barY + 54f * s))
-                    drawCircle(color = accent, radius = 6.5f * s, center = Offset(cx + 10f * s, barY + 54f * s))
-                }
-
-                "ROW", "SHRUG" -> {
-                    val hip = Offset(cx + 10f * s, floorY - 28f * s)
-                    val shoulder = Offset(cx + 14f * s, floorY - 62f * s - (if (visualType == "SHRUG") p * 8f * s else 0f))
-                    val head = Offset(cx + 16f * s, shoulder.y - 14f * s)
-                    val knee = Offset(cx - 20f * s, floorY - 28f * s)
-                    val foot = Offset(cx - 32f * s, floorY)
-
-                    draw3DCapsule(hip, knee, 4.4f * s, figDark)
-                    draw3DCapsule(knee, foot, 3.8f * s, figLight)
-                    draw3DCapsule(hip, shoulder, 6.5f * s, figLight)
-                    drawCircle(color = figLight, radius = 7.5f * s, center = head)
-
-                    val pullBack = if (visualType == "ROW") p * 16f * s else 0f
-                    val hand = Offset(cx - 16f * s + pullBack, shoulder.y + 12f * s)
-                    draw3DCapsule(shoulder, hand, 3.5f * s, figLight)
-                    drawLine(color = secondary, start = hand, end = Offset(cx - 48f * s, shoulder.y + 12f * s), strokeWidth = 3.5f * s, cap = StrokeCap.Round)
-                    drawCircle(color = accent, radius = 7.5f * s, center = Offset(cx + 16f * s, shoulder.y + 6f * s))
-                }
-
-                "SQUAT", "LUNGE", "LEG_EXT" -> {
-                    val drop = p * 18f * s
-                    val hip = Offset(cx - 8f * s, floorY - 48f * s + drop)
-                    val shoulder = Offset(cx + 2f * s, floorY - 78f * s + drop)
-                    val head = Offset(cx + 4f * s, shoulder.y - 13f * s)
-                    val knee = Offset(cx + 16f * s, floorY - 34f * s + drop * 0.5f)
-                    val foot = Offset(cx + 12f * s, floorY)
-
-                    draw3DCapsule(hip, knee, 4.8f * s, figDark)
-                    draw3DCapsule(knee, foot, 4.0f * s, figLight)
-                    draw3DCapsule(hip, shoulder, 6.4f * s, figLight)
-                    drawCircle(color = figLight, radius = 7.5f * s, center = head)
-                    drawLine(color = secondary, start = Offset(shoulder.x - 24f * s, shoulder.y), end = Offset(shoulder.x + 22f * s, shoulder.y), strokeWidth = 4.5f * s, cap = StrokeCap.Round)
-                    drawCircle(color = accent, radius = 7.5f * s, center = Offset(cx + 4f * s, knee.y - 4f * s))
-                }
-
-                "HINGE", "LEG_CURL", "GLUTE_BRIDGE" -> {
-                    val hingeAngle = p * 22f * s
-                    val hip = Offset(cx - 12f * s, floorY - 52f * s)
-                    val shoulder = Offset(cx + 18f * s, floorY - 72f * s + hingeAngle * 0.6f)
-                    val head = Offset(shoulder.x + 10f * s, shoulder.y + 8f * s)
-                    val knee = Offset(cx - 8f * s, floorY - 28f * s)
-                    val foot = Offset(cx - 6f * s, floorY)
-
-                    draw3DCapsule(hip, knee, 4.6f * s, figDark)
-                    draw3DCapsule(knee, foot, 3.8f * s, figLight)
-                    draw3DCapsule(hip, shoulder, 6.2f * s, figLight)
-                    drawCircle(color = figLight, radius = 7.5f * s, center = head)
-                    drawCircle(color = accent, radius = 7.5f * s, center = hip)
-                    drawLine(color = secondary, start = Offset(shoulder.x - 16f * s, shoulder.y + 22f * s), end = Offset(shoulder.x + 16f * s, shoulder.y + 22f * s), strokeWidth = 4f * s, cap = StrokeCap.Round)
-                }
-
-                "LATERAL", "REAR_DELT" -> {
-                    val shoulder = Offset(cx, floorY - 76f * s)
-                    val head = Offset(cx, shoulder.y - 14f * s)
-                    val hip = Offset(cx, floorY - 42f * s)
-                    draw3DCapsule(hip, Offset(cx - 12f * s, floorY), 4.2f * s, figDark)
-                    draw3DCapsule(hip, Offset(cx + 12f * s, floorY), 4.2f * s, figDark)
-                    draw3DCapsule(hip, shoulder, 6.2f * s, figLight)
-                    drawCircle(color = figLight, radius = 7.5f * s, center = head)
-
-                    val armRise = p * 22f * s
-                    draw3DCapsule(shoulder, Offset(cx - 42f * s, floorY - 52f * s - armRise), 3.4f * s, figLight)
-                    draw3DCapsule(shoulder, Offset(cx + 42f * s, floorY - 52f * s - armRise), 3.4f * s, figLight)
-                    drawCircle(color = accent, radius = 6.5f * s, center = Offset(cx - 8f * s, shoulder.y + 2f * s))
-                    drawCircle(color = accent, radius = 6.5f * s, center = Offset(cx + 8f * s, shoulder.y + 2f * s))
-                }
-
-                "CURL", "HAMMER_CURL", "PREACHER_CURL", "FOREARM" -> {
-                    val shoulder = Offset(cx - 10f * s, floorY - 76f * s)
-                    val head = Offset(cx - 10f * s, shoulder.y - 14f * s)
-                    val hip = Offset(cx - 10f * s, floorY - 42f * s)
-                    draw3DCapsule(hip, Offset(cx - 10f * s, floorY), 4.4f * s, figDark)
-                    draw3DCapsule(hip, shoulder, 6.2f * s, figLight)
-                    drawCircle(color = figLight, radius = 7.5f * s, center = head)
-
-                    val elbow = Offset(cx - 4f * s, floorY - 54f * s)
-                    val hand = Offset(cx + 16f * s, floorY - 54f * s - p * 18f * s)
-                    draw3DCapsule(shoulder, elbow, 3.5f * s, figLight)
-                    draw3DCapsule(elbow, hand, 3.2f * s, figLight)
-                    drawCircle(color = accent, radius = 6.8f * s, center = if (visualType == "FOREARM") hand else Offset(elbow.x, elbow.y + 4f * s))
-                    drawCircle(color = secondary, radius = 5f * s, center = hand)
-                }
-
-                "TRICEPS", "OVERHEAD_TRI", "DIP" -> {
-                    val shoulder = Offset(cx - 10f * s, floorY - 76f * s)
-                    val head = Offset(cx - 10f * s, shoulder.y - 14f * s)
-                    val hip = Offset(cx - 10f * s, floorY - 42f * s)
-                    draw3DCapsule(hip, Offset(cx - 10f * s, floorY), 4.4f * s, figDark)
-                    draw3DCapsule(hip, shoulder, 6.2f * s, figLight)
-                    drawCircle(color = figLight, radius = 7.5f * s, center = head)
-
-                    val elbow = Offset(cx + 4f * s, floorY - 62f * s)
-                    val hand = Offset(cx + 14f * s, floorY - 38f * s + p * 16f * s)
-                    draw3DCapsule(shoulder, elbow, 3.5f * s, figLight)
-                    draw3DCapsule(elbow, hand, 3.2f * s, figLight)
-                    drawCircle(color = accent, radius = 6.8f * s, center = Offset(elbow.x - 4f * s, elbow.y - 4f * s))
-                }
-
-                "CALF" -> {
-                    drawRoundRect(color = rackCol, topLeft = Offset(cx - 18f * s, floorY - 10f * s), size = Size(36f * s, 10f * s), cornerRadius = CornerRadius(4f, 4f))
-                    val lift = p * 8f * s
-                    val shoulder = Offset(cx, floorY - 80f * s - lift)
-                    val head = Offset(cx, shoulder.y - 14f * s)
-                    val hip = Offset(cx, floorY - 46f * s - lift)
-                    draw3DCapsule(hip, Offset(cx, floorY - 10f * s - lift), 4.4f * s, figDark)
-                    draw3DCapsule(hip, shoulder, 6.2f * s, figLight)
-                    drawCircle(color = figLight, radius = 7.5f * s, center = head)
-                    drawCircle(color = accent, radius = 6.5f * s, center = Offset(cx + 4f * s, floorY - 26f * s - lift))
-                }
-
-                else -> {
-                    val hip = Offset(cx, floorY - 46f * s)
-                    val shoulder = Offset(cx, floorY - 76f * s)
-                    val head = Offset(cx, shoulder.y - 14f * s)
-                    draw3DCapsule(hip, Offset(cx - 22f * s, floorY), 4.4f * s, figDark)
-                    draw3DCapsule(hip, Offset(cx + 22f * s, floorY), 4.4f * s, figDark)
-                    draw3DCapsule(hip, shoulder, 6.2f * s, figLight)
-                    drawCircle(color = figLight, radius = 7.5f * s, center = head)
-                    drawCircle(color = accent, radius = 7f * s, center = hip)
-                }
+    LaunchedEffect(photoPair) {
+        val pair = photoPair ?: return@LaunchedEffect
+        if (pair.endBitmap != null) {
+            while (true) {
+                delay(1350L)
+                showEndFrame = !showEndFrame
             }
         }
-        Text(
-            text = muscleGroup,
-            style = MaterialTheme.typography.labelSmall,
-            color = AccentBlue,
-            modifier = Modifier.align(Alignment.TopStart).padding(horizontal = 8.dp, vertical = 4.dp)
-        )
+    }
+
+    val boxHeight = if (compact) 86.dp else 196.dp
+    val shape = RoundedCornerShape(16.dp)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(boxHeight)
+            .clip(shape)
+            .background(SurfaceAlt),
+        contentAlignment = Alignment.Center
+    ) {
+        val pair = photoPair
+        if (pair != null) {
+            Crossfade(
+                targetState = showEndFrame && pair.endBitmap != null,
+                animationSpec = tween(durationMillis = 450),
+                label = "exercise_photo_crossfade"
+            ) { isEnd ->
+                val bmp = if (isEnd && pair.endBitmap != null) pair.endBitmap else pair.startBitmap
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = exerciseName.ifBlank { muscleGroup },
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            // Dezenter Muskel-Badge oben links
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color.Black.copy(alpha = 0.62f),
+                modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+            ) {
+                Text(
+                    text = muscleGroup,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AccentGreen,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+
+            // Start / Ende Anzeige unten rechts (nur im großen Technik-Dialog)
+            if (!compact && pair.endBitmap != null) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color.Black.copy(alpha = 0.65f),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                ) {
+                    Text(
+                        text = if (showEndFrame) "Endposition" else "Startposition",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        } else if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(if (compact) 20.dp else 28.dp),
+                strokeWidth = 2.dp,
+                color = AccentGreen
+            )
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(muscleGroup, style = MaterialTheme.typography.labelSmall, color = AccentBlue)
+                Text("Kein Netz – Bild lädt online", style = MaterialTheme.typography.bodySmall, color = MutedText)
+            }
+        }
     }
 }
