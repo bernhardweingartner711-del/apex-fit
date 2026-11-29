@@ -399,7 +399,7 @@ object NutritionAiService {
                 if (!response.isSuccessful) return@withContext null
                 val html = response.body?.string() ?: return@withContext null
 
-                val regex = Regex("<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+                val regex = Regex("""<script[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
                 val matches = regex.findAll(html)
 
                 for (match in matches) {
