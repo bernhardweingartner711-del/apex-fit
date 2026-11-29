@@ -176,26 +176,30 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun seedAndUpgradeIfNeeded() {
+        val seedCatalog = SeedData.defaultExerciseCatalog()
         if (dao.countCatalog() == 0) {
             dao.upsertProfile(UserProfileEntity())
-            dao.insertExercises(SeedData.defaultExerciseCatalog())
+            dao.insertExercises(seedCatalog)
         } else {
             val existing = dao.getCatalogOnce()
-            existing.filter { it.instructions.isBlank() }.forEach { ex ->
-                dao.updateExercise(
-                    ex.copy(
-                        instructions = SeedData.defaultInstructionsFor(ex.name, ex.muscleGroup),
-                        visualType = SeedData.visualTypeForMuscle(ex.muscleGroup)
+            val seedByName = seedCatalog.associateBy { it.name.lowercase() }
+            existing.forEach { ex ->
+                val match = seedByName[ex.name.lowercase()]
+                if (match != null) {
+                    dao.updateExercise(ex.copy(instructions = match.instructions, visualType = match.visualType))
+                } else if (ex.instructions.isBlank()) {
+                    dao.updateExercise(
+                        ex.copy(
+                            instructions = SeedData.defaultInstructionsFor(ex.name, ex.muscleGroup),
+                            visualType = SeedData.visualTypeForMuscle(ex.muscleGroup)
+                        )
                     )
-                )
+                }
             }
-            // Neue "Unterarm & Griffkraft"-Übungen ergänzen, falls noch nicht vorhanden
-            val existingNames = existing.map { it.name }.toSet()
-            val newForearmExercises = SeedData.defaultExerciseCatalog().filter {
-                it.muscleGroup == "Unterarm & Griffkraft" && it.name !in existingNames
-            }
-            if (newForearmExercises.isNotEmpty()) {
-                dao.insertExercises(newForearmExercises)
+            val existingNames = existing.map { it.name.lowercase() }.toSet()
+            val missingExercises = seedCatalog.filter { it.name.lowercase() !in existingNames }
+            if (missingExercises.isNotEmpty()) {
+                dao.insertExercises(missingExercises)
             }
         }
         if (dao.countTemplates() == 0) {
@@ -372,7 +376,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
-            _statusBanner.value = "KI-Trainingsplan für deinen Fokus aktualisiert!"
+            _statusBanner.value = "Trainingsplan für deinen Fokus aktualisiert"
         }
     }
 
@@ -387,7 +391,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                     setupNote = replacement.setupNote.ifBlank { template.setupNote }
                 )
             )
-            _statusBanner.value = "Getauscht auf: ${replacement.name}"
+            _statusBanner.value = "Geändert zu: ${replacement.name} (${replacement.muscleGroup})"
         }
     }
 
@@ -418,7 +422,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                     orderIndex = nextIdx
                 )
             )
-            _statusBanner.value = "${exercise.name} zu $dayTitle hinzugefügt"
+            _statusBanner.value = "${exercise.name} hinzugefügt"
         }
     }
 
@@ -518,7 +522,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                 )
             )
             healthManager.writeWorkoutSession("APEX FIT Cardio – $activityType", durationMinutes.toLong(), isCardio = true)
-            _statusBanner.value = "Cardio '$activityType' ($durationMinutes Min.) gespeichert"
+            _statusBanner.value = "Cardio '$activityType' gespeichert"
         }
     }
 
@@ -534,7 +538,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                 dao.upsertDayException(DayExceptionEntity(date = d, type = type, note = note.trim()))
             }
             val label = if (type == "SICK") "Krankheit" else "Urlaub"
-            _statusBanner.value = "$label für $safeDays Tag(e) eingetragen – Serie geschützt!"
+            _statusBanner.value = "$label für $safeDays Tag(e) eingetragen"
         }
     }
 
@@ -612,7 +616,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
             dao.insertWeightLog(WeightLogEntity(date = todayStr, weightKg = weightKg))
             dao.upsertProfile(profile.value.copy(weightKg = weightKg))
             healthManager.writeWeightKg(weightKg)
-            _statusBanner.value = "Gewicht ${"%.1f".format(weightKg)} kg gespeichert & synchronisiert"
+            _statusBanner.value = "Gewicht ${"%.1f".format(weightKg)} kg gespeichert"
         }
     }
 
@@ -678,12 +682,10 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
             val targetDate = _selectedNutritionDate.value
             val prevDateStr = targetDate.minusDays(1).toString()
             val prevLogs = dao.getFoodLogsByDateOnce(prevDateStr)
-            if (prevLogs.isEmpty()) {
-                _statusBanner.value = "Am Vortag ($prevDateStr) sind keine Mahlzeiten gespeichert."
-            } else {
+            if (prevLogs.isNotEmpty()) {
                 val copies = prevLogs.map { it.copy(id = 0, date = targetDate.toString(), source = "COPY") }
                 dao.insertFoodLogs(copies)
-                _statusBanner.value = "${copies.size} Einträge vom Vortag kopiert!"
+                _statusBanner.value = "${copies.size} Einträge vom Vortag kopiert"
             }
         }
     }
@@ -738,7 +740,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
             val res = NutritionAiService.importRecipeFromUrl(url)
             _isLoadingExternal.value = false
             if (res == null) {
-                _statusBanner.value = "Rezept konnte nicht automatisch ausgelesen werden – prüfe den Link."
+                _statusBanner.value = "Rezept konnte nicht ausgelesen werden"
             } else {
                 _importedRecipe.value = res
             }
@@ -753,7 +755,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                 ShoppingItemEntity(ingredient = ing, sourceRecipe = recipe.title, isChecked = false)
             }
             dao.insertShoppingItems(items)
-            _statusBanner.value = "${items.size} Zutaten zur Einkaufsliste hinzugefügt"
+            _statusBanner.value = "${items.size} Zutaten hinzugefügt"
         }
     }
 
@@ -778,7 +780,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
             val found = NutritionAiService.fetchProductByBarcode(barcode)
             _scannedProduct.value = found
             _isLoadingExternal.value = false
-            if (found == null) _statusBanner.value = "Barcode '$barcode' nicht bei Open Food Facts gefunden."
+            if (found == null) _statusBanner.value = "Barcode '$barcode' nicht gefunden"
         }
     }
 

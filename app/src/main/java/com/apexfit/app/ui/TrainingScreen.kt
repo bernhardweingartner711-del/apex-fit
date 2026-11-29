@@ -1,13 +1,11 @@
 package com.apexfit.app.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -15,17 +13,21 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.apexfit.app.data.*
-import com.apexfit.app.domain.PlateCalculator
+import com.apexfit.app.domain.AiTrainingCoachEngine
 import com.apexfit.app.domain.ProgressAnalytics
 import com.apexfit.app.domain.ProgressiveOverloadEngine
 import com.apexfit.app.domain.WarmupCalculator
+import com.apexfit.app.timer.RestTimerNotifier
 import java.time.LocalDate
+import kotlin.math.roundToInt
+
+private data class CardioQuickPreset(val name: String, val kcalPerMinPer80Kg: Float, val usesDistance: Boolean)
 
 @Composable
 fun TrainingOverloadScreen(
@@ -34,30 +36,178 @@ fun TrainingOverloadScreen(
     templates: List<WorkoutTemplateEntity>,
     catalog: List<ExerciseCatalogEntity>,
     allSets: List<WorkoutSetEntity>,
+    cardioLogs: List<CardioLogEntity>,
     restTimer: RestTimerState
 ) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("apex_focus_onboarding", Context.MODE_PRIVATE) }
+    val alreadyAskedFocus = remember { prefs.getBoolean("asked_muscle_focus", false) }
+
+    DisposableEffect(vm) {
+        RestTimerNotifier.onCancelRequested = { vm.stopRestTimer() }
+        onDispose { RestTimerNotifier.onCancelRequested = null }
+    }
+
+    var showFocusOnboarding by remember { mutableStateOf(!alreadyAskedFocus) }
+    val selectableFocusMuscles = remember {
+        listOf("Rücken", "Schultern", "Trizeps", "Bizeps", "Brust", "Unterarm & Griffkraft", "Beine")
+    }
+    val chosenFocusSet = remember { mutableStateListOf("Rücken", "Schultern", "Trizeps") }
+
     val activeSplit = profile.activeSplit
-    var selectedDay by remember(activeSplit) { mutableStateOf("1") }
     var showWeeklyVolume by remember { mutableStateOf(false) }
+    var showAiCoachDialog by remember { mutableStateOf(false) }
+    var showCardioDialog by remember { mutableStateOf(false) }
 
     val splitTemplates = templates.filter { it.splitType == activeSplit }
     val days = splitTemplates.map { it.dayCode to it.dayTitle }.distinct().sortedBy { it.first }
-    val currentDayTitle = days.firstOrNull { it.first == selectedDay }?.second ?: "Tag $selectedDay"
-    val dayExercises = splitTemplates.filter { it.dayCode == selectedDay }
+    val expandedDays = remember(activeSplit, days) {
+        mutableStateMapOf<String, Boolean>().apply {
+            days.forEachIndexed { idx, (code, _) -> put(code, idx == 0) }
+        }
+    }
     val weeklyVolume = remember(splitTemplates) { ProgressAnalytics.weeklyVolumeByMuscle(splitTemplates) }
 
     var swapTargetTemplate by remember { mutableStateOf<WorkoutTemplateEntity?>(null) }
     var editTemplateTarget by remember { mutableStateOf<WorkoutTemplateEntity?>(null) }
     var warmupTarget by remember { mutableStateOf<Pair<String, Pair<Float, String>>?>(null) }
-    var plateCalcTarget by remember { mutableStateOf<Pair<String, Pair<Float, String>>?>(null) }
     var infoAndChartTarget by remember { mutableStateOf<WorkoutTemplateEntity?>(null) }
     var editSetTarget by remember { mutableStateOf<WorkoutSetEntity?>(null) }
-    var showAddExercisePicker by remember { mutableStateOf(false) }
+    var addExerciseDayTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showCreateCustomExercise by remember { mutableStateOf(false) }
 
     val todayStr = LocalDate.now().toString()
+    val cutoff7 = LocalDate.now().minusDays(6).toString()
+    val weekCardio = cardioLogs.filter { it.date >= cutoff7 }
+    val weekCardioMin = weekCardio.sumOf { it.durationMinutes }
+    val weekCardioKcal = weekCardio.sumOf { it.caloriesBurned }
 
-    // Dialog: Übungs-Bild, Ausführungsanleitung & 1RM-Kraftverlauf-Chart
+    if (showFocusOnboarding) {
+        AlertDialog(
+            onDismissRequest = {
+                prefs.edit().putBoolean("asked_muscle_focus", true).apply()
+                showFocusOnboarding = false
+            },
+            containerColor = CardBg,
+            title = { Text("Muskel-Fokus festlegen", color = AccentGreen) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Welche Muskelgruppen möchtest du stärker trainieren? Das Satzvolumen wird entsprechend angepasst.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedText
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(selectableFocusMuscles) { m ->
+                            val isSel = m in chosenFocusSet
+                            FilterChip(
+                                selected = isSel,
+                                onClick = { if (isSel) chosenFocusSet.remove(m) else chosenFocusSet.add(m) },
+                                label = { Text(m) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    prefs.edit().putBoolean("asked_muscle_focus", true).apply()
+                    showFocusOnboarding = false
+                    if (chosenFocusSet.isNotEmpty()) {
+                        vm.applyAiTrainingCoachPlan("Mehr ${chosenFocusSet.joinToString(", ")}, weniger Quads")
+                    }
+                }) { Text("Volumen anpassen") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    prefs.edit().putBoolean("asked_muscle_focus", true).apply()
+                    showFocusOnboarding = false
+                }) { Text("Später") }
+            }
+        )
+    }
+
+    if (showCardioDialog) {
+        val presets = listOf(
+            CardioQuickPreset("Incline Walk", 7.2f, true),
+            CardioQuickPreset("Laufen", 11.0f, true),
+            CardioQuickPreset("Stairmaster", 9.5f, false),
+            CardioQuickPreset("Radfahren", 8.5f, true),
+            CardioQuickPreset("Rudergerät", 9.8f, true),
+            CardioQuickPreset("HIIT", 12.0f, false)
+        )
+        var selPreset by remember { mutableStateOf(presets.first()) }
+        var minStr by remember { mutableStateOf("25") }
+        var distStr by remember { mutableStateOf("2.5") }
+        val weightFactor = (profile.weightKg / 80f).coerceIn(0.6f, 1.6f)
+        val estKcal = ((minStr.toIntOrNull() ?: 0) * selPreset.kcalPerMinPer80Kg * weightFactor).roundToInt()
+
+        AlertDialog(
+            onDismissRequest = { showCardioDialog = false },
+            containerColor = CardBg,
+            title = { Text("Cardio loggen") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(presets) { p ->
+                            FilterChip(selected = selPreset.name == p.name, onClick = { selPreset = p }, label = { Text(p.name) })
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = minStr, onValueChange = { minStr = it }, label = { Text("Minuten") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), singleLine = true)
+                        if (selPreset.usesDistance) {
+                            OutlinedTextField(value = distStr, onValueChange = { distStr = it }, label = { Text("km") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
+                        }
+                    }
+                    Text("Geschätzter Verbrauch: $estKcal kcal", style = MaterialTheme.typography.labelMedium, color = AccentGreen)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val m = minStr.toIntOrNull() ?: 0
+                    if (m > 0) {
+                        vm.logCardio(selPreset.name, m, if (selPreset.usesDistance) distStr.replace(",", ".").toFloatOrNull() ?: 0f else 0f, estKcal, 0, "")
+                        showCardioDialog = false
+                    }
+                }) { Text("Speichern") }
+            },
+            dismissButton = { TextButton(onClick = { showCardioDialog = false }) { Text("Abbrechen") } }
+        )
+    }
+
+    if (showAiCoachDialog) {
+        var focusPrompt by remember { mutableStateOf("Mehr Rücken, Schultern & Trizeps, weniger Quads") }
+        val plan = remember(splitTemplates, focusPrompt) { AiTrainingCoachEngine.analyzeSplit(splitTemplates, focusPrompt) }
+        AlertDialog(
+            onDismissRequest = { showAiCoachDialog = false },
+            containerColor = CardBg,
+            title = { Text("Trainings-KI", color = AccentGreen) },
+            text = {
+                LazyColumn(modifier = Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item {
+                        OutlinedTextField(value = focusPrompt, onValueChange = { focusPrompt = it }, label = { Text("Fokus-Muskelgruppen") }, modifier = Modifier.fillMaxWidth())
+                    }
+                    item {
+                        McSlot(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(plan.summaryHeadline, fontWeight = FontWeight.Bold, color = AccentBlue, style = MaterialTheme.typography.labelLarge)
+                                Text(plan.analysisText, style = MaterialTheme.typography.bodySmall)
+                                plan.proposedChanges.forEach { chg -> Text(chg, style = MaterialTheme.typography.bodySmall) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    vm.applyAiTrainingCoachPlan(focusPrompt)
+                    showAiCoachDialog = false
+                }) { Text("Anwenden") }
+            },
+            dismissButton = { TextButton(onClick = { showAiCoachDialog = false }) { Text("Schließen") } }
+        )
+    }
+
     infoAndChartTarget?.let { tmpl ->
         val catItem = catalog.firstOrNull { it.name.equals(tmpl.exerciseName, ignoreCase = true) }
         val instructions = catItem?.instructions?.ifBlank {
@@ -65,42 +215,28 @@ fun TrainingOverloadScreen(
         } ?: SeedData.defaultInstructionsFor(tmpl.exerciseName, tmpl.muscleGroup)
         val visualType = catItem?.visualType ?: SeedData.visualTypeForMuscle(tmpl.muscleGroup)
         val history = allSets.filter { it.exerciseName == tmpl.exerciseName }
-        val chartPoints = remember(history, tmpl.unit) {
-            ProgressAnalytics.exercise1RMHistory(history, tmpl.unit)
-        }
+        val chartPoints = remember(history, tmpl.unit) { ProgressAnalytics.exercise1RMHistory(history, tmpl.unit) }
 
         AlertDialog(
             onDismissRequest = { infoAndChartTarget = null },
             containerColor = CardBg,
             title = { Text(tmpl.exerciseName, style = MaterialTheme.typography.titleMedium) },
             text = {
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 460.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                LazyColumn(modifier = Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item { ExerciseVisualCanvas(visualType = visualType, muscleGroup = tmpl.muscleGroup) }
                     item {
-                        ExerciseVisualCanvas(visualType = visualType, muscleGroup = tmpl.muscleGroup)
-                    }
-                    item {
-                        Text("Ausführung & Technik", style = MaterialTheme.typography.titleSmall, color = AccentGreen)
+                        Text("Ausführung", style = MaterialTheme.typography.titleSmall, color = AccentGreen)
                         Spacer(Modifier.height(4.dp))
                         McSlot(modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                instructions.split("\n").filter { it.isNotBlank() }.forEach { line ->
-                                    Text(line, style = MaterialTheme.typography.bodySmall)
-                                }
+                                instructions.split("\n").filter { it.isNotBlank() }.forEach { line -> Text(line, style = MaterialTheme.typography.bodySmall) }
                             }
                         }
                     }
                     item {
-                        Text("1RM-Kraftverlauf (${tmpl.unit})", style = MaterialTheme.typography.titleSmall, color = AccentBlue)
+                        Text("1RM-Verlauf (${tmpl.unit})", style = MaterialTheme.typography.titleSmall, color = AccentBlue)
                         Spacer(Modifier.height(4.dp))
-                        ApexLineChart(
-                            values = chartPoints.map { it.estimated1RM },
-                            labels = chartPoints.map { it.date.takeLast(5) },
-                            lineColor = AccentGreen,
-                            unitSuffix = tmpl.unit
-                        )
+                        ApexLineChart(values = chartPoints.map { it.estimated1RM }, labels = chartPoints.map { it.date.takeLast(5) }, lineColor = AccentGreen, unitSuffix = tmpl.unit)
                     }
                 }
             },
@@ -108,79 +244,6 @@ fun TrainingOverloadScreen(
         )
     }
 
-    // Dialog: Hantelscheiben-Rechner (Plate Calculator)
-    plateCalcTarget?.let { (exName, weightAndUnit) ->
-        var barWeight by remember(weightAndUnit.second) {
-            mutableFloatStateOf(if (weightAndUnit.second == "lbs") 45f else 20f)
-        }
-        val breakdown = remember(weightAndUnit, barWeight) {
-            PlateCalculator.calculate(weightAndUnit.first, barWeight, weightAndUnit.second)
-        }
-
-        AlertDialog(
-            onDismissRequest = { plateCalcTarget = null },
-            containerColor = CardBg,
-            title = { Text("Scheiben-Rechner") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("$exName • Ziel: ${weightAndUnit.first} ${weightAndUnit.second}", style = MaterialTheme.typography.bodySmall, color = MutedText)
-                    Text("Stangengewicht:", style = MaterialTheme.typography.labelMedium)
-                    val barOptions = if (weightAndUnit.second == "lbs") listOf(45f, 35f, 0f) else listOf(20f, 15f, 10f, 0f)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        barOptions.forEach { b ->
-                            FilterChip(
-                                selected = barWeight == b,
-                                onClick = { barWeight = b },
-                                label = { Text("${b.toInt()} ${weightAndUnit.second}") }
-                            )
-                        }
-                    }
-                    McSlot(modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("PRO SEITE AUFLEGEN:", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
-                            if (breakdown.platesPerSide.isEmpty()) {
-                                Text("Nur die Stange (keine Scheiben nötig).", style = MaterialTheme.typography.bodySmall)
-                            } else {
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items(breakdown.platesPerSide) { plate ->
-                                        val pColor = when {
-                                            plate >= 25f -> AccentRed
-                                            plate >= 20f -> AccentBlue
-                                            plate >= 15f -> AccentGreen
-                                            plate >= 10f -> AccentAmber
-                                            else -> MutedText
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .background(pColor.copy(alpha = 0.25f), RoundedCornerShape(6.dp))
-                                                .border(1.5.dp, pColor, RoundedCornerShape(6.dp))
-                                                .padding(horizontal = 10.dp, vertical = 12.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                "${if (plate % 1f == 0f) plate.toInt() else plate}",
-                                                fontFamily = FontFamily.Monospace,
-                                                fontWeight = FontWeight.Bold,
-                                                color = OnBgColor
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            Text(
-                                "Erreichtes Gesamtgewicht: ${breakdown.achievableTotal} ${weightAndUnit.second}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MutedText
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = { Button(onClick = { plateCalcTarget = null }) { Text("OK") } }
-        )
-    }
-
-    // Dialog: Geloggten Satz nachträglich bearbeiten (v2.1!)
     editSetTarget?.let { s ->
         var wStr by remember(s) { mutableStateOf(s.weight.toString()) }
         var rStr by remember(s) { mutableStateOf(s.reps.toString()) }
@@ -188,7 +251,7 @@ fun TrainingOverloadScreen(
         AlertDialog(
             onDismissRequest = { editSetTarget = null },
             containerColor = CardBg,
-            title = { Text("Satz ${s.setNumber} korrigieren") },
+            title = { Text("Satz ${s.setNumber} bearbeiten") },
             text = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = wStr, onValueChange = { wStr = it }, label = { Text(s.unit) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
@@ -198,10 +261,7 @@ fun TrainingOverloadScreen(
             },
             confirmButton = {
                 Button(onClick = {
-                    val w = wStr.replace(",", ".").toFloatOrNull() ?: s.weight
-                    val r = rStr.toIntOrNull() ?: s.reps
-                    val rir = rirStr.toIntOrNull() ?: s.rir
-                    vm.updateWorkoutSet(s.copy(weight = w, reps = r, rir = rir))
+                    vm.updateWorkoutSet(s.copy(weight = wStr.replace(",", ".").toFloatOrNull() ?: s.weight, reps = rStr.toIntOrNull() ?: s.reps, rir = rirStr.toIntOrNull() ?: s.rir))
                     editSetTarget = null
                 }) { Text("Speichern") }
             },
@@ -209,30 +269,58 @@ fun TrainingOverloadScreen(
         )
     }
 
-    // Dialog: Alternativen für exakt denselben Muskel
+    // Übung tauschen: Jede Muskelgruppe frei wählbar (z. B. aus Trizeps eine Bizeps- oder Beinübung machen) + min. 10 Übungen/Muskel + 3D-Figur bei jeder Übung!
     swapTargetTemplate?.let { tmpl ->
-        val sameMuscleAlternatives = catalog.filter {
-            it.muscleGroup.equals(tmpl.muscleGroup, ignoreCase = true) && it.name != tmpl.exerciseName
+        var chosenMuscle by remember(tmpl) { mutableStateOf(tmpl.muscleGroup) }
+        var searchInSwap by remember { mutableStateOf("") }
+        val candidates = catalog.filter {
+            it.muscleGroup.equals(chosenMuscle, ignoreCase = true) &&
+                (searchInSwap.isBlank() || it.name.contains(searchInSwap, ignoreCase = true))
         }
+
         AlertDialog(
             onDismissRequest = { swapTargetTemplate = null },
             containerColor = CardBg,
-            title = { Text("Alternativen für: ${tmpl.muscleGroup}") },
+            title = { Text("Übung tauschen (${candidates.size} zur Auswahl)") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Aktuell: ${tmpl.exerciseName}. Wähle eine andere Übung für denselben Muskel:", style = MaterialTheme.typography.bodySmall, color = MutedText)
-                    if (sameMuscleAlternatives.isEmpty()) {
-                        Text("Noch keine weiteren Übungen für ${tmpl.muscleGroup} vorhanden.")
-                    } else {
-                        LazyColumn(modifier = Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(sameMuscleAlternatives, key = { it.id }) { alt ->
-                                McSlot(modifier = Modifier.fillMaxWidth().clickable {
-                                    vm.swapExerciseInTemplate(tmpl, alt)
-                                    swapTargetTemplate = null
-                                }) {
-                                    Column(Modifier.padding(10.dp)) {
-                                        Text(alt.name, fontWeight = FontWeight.Bold)
-                                        Text("${alt.equipment} • Standard: ${alt.defaultUnit}", style = MaterialTheme.typography.bodySmall, color = AccentBlue)
+                    Text("Aktuell: ${tmpl.exerciseName} (${tmpl.muscleGroup}). Wähle einen beliebigen Muskel (z. B. Bizeps oder Beine):", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(SeedData.allMuscleGroups) { m ->
+                            FilterChip(
+                                selected = chosenMuscle == m,
+                                onClick = { chosenMuscle = m },
+                                label = { Text(m, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = searchInSwap,
+                        onValueChange = { searchInSwap = it },
+                        label = { Text("Übung filtern...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    LazyColumn(modifier = Modifier.heightIn(max = 310.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(candidates, key = { it.id }) { alt ->
+                            McSlot(modifier = Modifier.fillMaxWidth().clickable {
+                                vm.swapExerciseInTemplate(tmpl, alt)
+                                swapTargetTemplate = null
+                            }) {
+                                Row(
+                                    Modifier.padding(8.dp).fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    ExerciseVisualCanvas(
+                                        visualType = alt.visualType.ifBlank { SeedData.visualTypeForMuscle(alt.muscleGroup) },
+                                        muscleGroup = alt.muscleGroup,
+                                        compact = true,
+                                        modifier = Modifier.width(105.dp)
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(alt.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                        Text("${alt.muscleGroup} • ${alt.equipment}", style = MaterialTheme.typography.bodySmall, color = AccentBlue)
                                     }
                                 }
                             }
@@ -244,7 +332,6 @@ fun TrainingOverloadScreen(
         )
     }
 
-    // Dialog: Ziel-Sätze, Rep-Range & Setup-Notiz bearbeiten (v2.1!)
     editTemplateTarget?.let { tmpl ->
         var setsStr by remember(tmpl) { mutableStateOf(tmpl.targetSets.toString()) }
         var minStr by remember(tmpl) { mutableStateOf(tmpl.repMin.toString()) }
@@ -253,30 +340,20 @@ fun TrainingOverloadScreen(
         AlertDialog(
             onDismissRequest = { editTemplateTarget = null },
             containerColor = CardBg,
-            title = { Text("Plan & Setup: ${tmpl.exerciseName}") },
+            title = { Text("Sätze & Ziel: ${tmpl.exerciseName}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = setsStr, onValueChange = { setsStr = it }, label = { Text("Sätze") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = minStr, onValueChange = { minStr = it }, label = { Text("Min Wdh.") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = maxStr, onValueChange = { maxStr = it }, label = { Text("Max Wdh.") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = minStr, onValueChange = { minStr = it }, label = { Text("Min") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = maxStr, onValueChange = { maxStr = it }, label = { Text("Max") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                     }
-                    OutlinedTextField(
-                        value = noteText,
-                        onValueChange = { noteText = it },
-                        label = { Text("Setup-Notiz (Sitzhöhe, Griff, Pin)") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    OutlinedTextField(value = noteText, onValueChange = { noteText = it }, label = { Text("Notiz") }, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
                 Button(onClick = {
-                    vm.updateTemplateTargets(
-                        tmpl,
-                        setsStr.toIntOrNull() ?: tmpl.targetSets,
-                        minStr.toIntOrNull() ?: tmpl.repMin,
-                        maxStr.toIntOrNull() ?: tmpl.repMax
-                    )
+                    vm.updateTemplateTargets(tmpl, setsStr.toIntOrNull() ?: tmpl.targetSets, minStr.toIntOrNull() ?: tmpl.repMin, maxStr.toIntOrNull() ?: tmpl.repMax)
                     vm.updateExerciseSetupNote(tmpl, noteText)
                     editTemplateTarget = null
                 }) { Text("Speichern") }
@@ -285,21 +362,19 @@ fun TrainingOverloadScreen(
         )
     }
 
-    // Dialog: Aufwärmsatz-Rechner
     warmupTarget?.let { (exName, weightAndUnit) ->
         val warmups = WarmupCalculator.generate(weightAndUnit.first, weightAndUnit.second)
         AlertDialog(
             onDismissRequest = { warmupTarget = null },
             containerColor = CardBg,
-            title = { Text("Aufwärmsätze: $exName") },
+            title = { Text("Aufwärmen: $exName") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Basierend auf deinem Arbeitsgewicht (${weightAndUnit.first} ${weightAndUnit.second}):", style = MaterialTheme.typography.bodySmall, color = MutedText)
                     warmups.forEach { w ->
                         McSlot(modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(w.label, fontWeight = FontWeight.SemiBold)
-                                Text("${w.weight} ${w.unit} × ${w.reps} Wdh.", color = AccentGreen, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                                Text("${w.weight} ${w.unit} × ${w.reps}", color = AccentGreen, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -309,34 +384,40 @@ fun TrainingOverloadScreen(
         )
     }
 
-    // Dialog: Übung aus Katalog hinzufügen
-    if (showAddExercisePicker) {
+    addExerciseDayTarget?.let { (dayCode, dayTitle) ->
         var search by remember { mutableStateOf("") }
-        var muscleFilter by remember { mutableStateOf("Alle") }
+        var muscleFilter by remember { mutableStateOf(SeedData.allMuscleGroups.first()) }
         val filtered = catalog.filter {
-            (muscleFilter == "Alle" || it.muscleGroup == muscleFilter) &&
-                (it.name.contains(search, ignoreCase = true) || it.muscleGroup.contains(search, ignoreCase = true))
+            it.muscleGroup.equals(muscleFilter, ignoreCase = true) &&
+                (search.isBlank() || it.name.contains(search, ignoreCase = true))
         }
         AlertDialog(
-            onDismissRequest = { showAddExercisePicker = false },
+            onDismissRequest = { addExerciseDayTarget = null },
             containerColor = CardBg,
-            title = { Text("Übung zu $currentDayTitle hinzufügen") },
+            title = { Text("Übung zu $dayTitle (${filtered.size})") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Übung oder Muskel suchen...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Suchen...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item { FilterChip(selected = muscleFilter == "Alle", onClick = { muscleFilter = "Alle" }, label = { Text("Alle") }) }
-                        items(SeedData.allMuscleGroups) { m -> FilterChip(selected = muscleFilter == m, onClick = { muscleFilter = m }, label = { Text(m) }) }
+                        items(SeedData.allMuscleGroups) { m -> FilterChip(selected = muscleFilter == m, onClick = { muscleFilter = m }, label = { Text(m, style = MaterialTheme.typography.labelSmall) }) }
                     }
-                    LazyColumn(modifier = Modifier.heightIn(max = 260.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyColumn(modifier = Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(filtered, key = { it.id }) { ex ->
                             McSlot(modifier = Modifier.fillMaxWidth().clickable {
-                                vm.addExerciseToSplitDay(activeSplit, selectedDay, currentDayTitle, ex)
-                                showAddExercisePicker = false
+                                vm.addExerciseToSplitDay(activeSplit, dayCode, dayTitle, ex)
+                                addExerciseDayTarget = null
                             }) {
-                                Column(Modifier.padding(10.dp)) {
-                                    Text(ex.name, fontWeight = FontWeight.Bold)
-                                    Text("${ex.muscleGroup} • ${ex.equipment} (${ex.defaultUnit})", style = MaterialTheme.typography.bodySmall, color = AccentBlue)
+                                Row(Modifier.padding(8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    ExerciseVisualCanvas(
+                                        visualType = ex.visualType.ifBlank { SeedData.visualTypeForMuscle(ex.muscleGroup) },
+                                        muscleGroup = ex.muscleGroup,
+                                        compact = true,
+                                        modifier = Modifier.width(105.dp)
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(ex.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                        Text("${ex.muscleGroup} • ${ex.equipment}", style = MaterialTheme.typography.bodySmall, color = AccentBlue)
+                                    }
                                 }
                             }
                         }
@@ -345,69 +426,45 @@ fun TrainingOverloadScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    showAddExercisePicker = false
+                    addExerciseDayTarget = null
                     showCreateCustomExercise = true
-                }) { Text("+ Eigene Übung anlegen") }
+                }) { Text("+ Eigene") }
             },
-            dismissButton = { TextButton(onClick = { showAddExercisePicker = false }) { Text("Schließen") } }
+            dismissButton = { TextButton(onClick = { addExerciseDayTarget = null }) { Text("Schließen") } }
         )
     }
 
-    // Dialog: Eigene Übung erstellen
     if (showCreateCustomExercise) {
         var name by remember { mutableStateOf("") }
         var muscle by remember { mutableStateOf(SeedData.allMuscleGroups.first()) }
         var equip by remember { mutableStateOf("Maschine") }
         var unit by remember { mutableStateOf("kg") }
-        var note by remember { mutableStateOf("") }
-        var instr by remember { mutableStateOf("") }
-        var addDirectly by remember { mutableStateOf(true) }
+        val targetDay = days.firstOrNull() ?: ("1" to "Tag 1")
 
         AlertDialog(
             onDismissRequest = { showCreateCustomExercise = false },
             containerColor = CardBg,
-            title = { Text("Eigene Übung anlegen") },
+            title = { Text("Eigene Übung") },
             text = {
-                LazyColumn(modifier = Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Übungsname") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-                    item {
-                        Text("Zielmuskel:", style = MaterialTheme.typography.labelSmall)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(SeedData.allMuscleGroups) { m -> FilterChip(selected = muscle == m, onClick = { muscle = m }, label = { Text(m) }) }
-                        }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Übungsname") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(SeedData.allMuscleGroups) { m -> FilterChip(selected = muscle == m, onClick = { muscle = m }, label = { Text(m) }) }
                     }
-                    item { OutlinedTextField(value = equip, onValueChange = { equip = it }, label = { Text("Gerät") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-                    item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = unit == "kg", onClick = { unit = "kg" }, label = { Text("kg") })
-                            FilterChip(selected = unit == "lbs", onClick = { unit = "lbs" }, label = { Text("lbs") })
-                        }
-                    }
-                    item { OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Setup-Notiz (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-                    item { OutlinedTextField(value = instr, onValueChange = { instr = it }, label = { Text("Ausführungstipps (optional)") }, minLines = 2, modifier = Modifier.fillMaxWidth()) }
-                    item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = addDirectly, onCheckedChange = { addDirectly = it })
-                            Text("Direkt zu $currentDayTitle hinzufügen", style = MaterialTheme.typography.bodySmall)
-                        }
+                    OutlinedTextField(value = equip, onValueChange = { equip = it }, label = { Text("Gerät") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = unit == "kg", onClick = { unit = "kg" }, label = { Text("kg") })
+                        FilterChip(selected = unit == "lbs", onClick = { unit = "lbs" }, label = { Text("lbs") })
                     }
                 }
             },
             confirmButton = {
                 Button(onClick = {
                     if (name.isNotBlank()) {
-                        vm.createCustomExercise(
-                            name = name,
-                            muscleGroup = muscle,
-                            equipment = equip,
-                            unit = unit,
-                            setupNote = note,
-                            instructions = instr,
-                            alsoAddToSplitDay = if (addDirectly) Triple(activeSplit, selectedDay, currentDayTitle) else null
-                        )
+                        vm.createCustomExercise(name, muscle, equip, unit, "", "", Triple(activeSplit, targetDay.first, targetDay.second))
                         showCreateCustomExercise = false
                     }
-                }) { Text("Erstellen") }
+                }) { Text("Speichern") }
             },
             dismissButton = { TextButton(onClick = { showCreateCustomExercise = false }) { Text("Abbrechen") } }
         )
@@ -419,40 +476,61 @@ fun TrainingOverloadScreen(
     ) {
         if (restTimer.isRunning) {
             item {
-                McCard(containerColor = AccentGreen.copy(alpha = 0.16f), borderColor = AccentGreen) {
-                    Row(
-                        Modifier.padding(12.dp).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            val min = restTimer.remainingSeconds / 60
-                            val sec = restTimer.remainingSeconds % 60
-                            Text("Pausentimer: %d:%02d".format(min, sec), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen)
-                            Text("Lockscreen-Notif aktiv • ${restTimer.exerciseName}", style = MaterialTheme.typography.labelSmall)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                McCard(containerColor = AccentGreen.copy(alpha = 0.14f), borderColor = AccentGreen) {
+                    Row(Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        val min = restTimer.remainingSeconds / 60
+                        val sec = restTimer.remainingSeconds % 60
+                        Text("Satzpause: %d:%02d • ${restTimer.exerciseName}".format(min, sec), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = AccentGreen, modifier = Modifier.weight(1f))
+                        Row {
                             TextButton(onClick = { vm.adjustRestTimer(-15) }) { Text("-15s") }
                             TextButton(onClick = { vm.adjustRestTimer(+15) }) { Text("+15s") }
-                            IconButton(onClick = { vm.stopRestTimer() }) { Icon(Icons.Default.Stop, contentDescription = null) }
+                            IconButton(onClick = { vm.stopRestTimer() }) { Icon(Icons.Default.Stop, contentDescription = "Abbrechen") }
                         }
                     }
                 }
             }
         }
 
-        // Split-Auswahl
         item {
-            Text("Trainingsplan / Split", style = MaterialTheme.typography.labelMedium, color = MutedText)
-            Spacer(Modifier.height(6.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 items(SeedData.splitDisplayNames.entries.toList()) { (code, label) ->
                     FilterChip(selected = activeSplit == code, onClick = { vm.setActiveSplit(code) }, label = { Text(label) })
+                }
+                item {
+                    FilledTonalButton(onClick = { showAiCoachDialog = true }, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        Text("Fokus-KI", style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         }
 
-        // Wochen-Volumen-Check pro Muskelgruppe (Klappbar)
+        item {
+            McCard(borderColor = AccentBlue.copy(alpha = 0.65f)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Cardio · Letzte 7 Tage", style = MaterialTheme.typography.titleSmall, color = AccentBlue)
+                            Text("$weekCardioMin Min. • $weekCardioKcal kcal verbrannt", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall, color = MutedText)
+                        }
+                        Button(onClick = { showCardioDialog = true }, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Cardio", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    if (cardioLogs.isNotEmpty()) {
+                        val lastCardio = cardioLogs.first()
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Zuletzt: ${lastCardio.activityType} (${lastCardio.durationMinutes} Min., ${lastCardio.date})", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                            IconButton(onClick = { vm.deleteCardio(lastCardio) }, modifier = Modifier.size(24.dp)) {
+                                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(15.dp), tint = MutedText)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             McCard {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -461,22 +539,17 @@ fun TrainingOverloadScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Wochen-Volumen-Check (${splitTemplates.sumOf { it.targetSets }} Sätze/Wo.)", style = MaterialTheme.typography.labelLarge, color = AccentBlue)
+                        Text("Satzvolumen pro Muskelgruppe (${splitTemplates.sumOf { it.targetSets }} Sätze)", style = MaterialTheme.typography.labelLarge, color = AccentGreen)
                         Icon(if (showWeeklyVolume) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
                     }
                     if (showWeeklyVolume) {
                         weeklyVolume.forEach { (muscle, sets) ->
-                            val volColor = when {
-                                sets >= 8 -> AccentGreen
-                                sets >= 4 -> AccentBlue
-                                else -> AccentRed
-                            }
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(muscle, style = MaterialTheme.typography.bodySmall)
-                                    Text("$sets Sätze/Wo.", style = MaterialTheme.typography.labelSmall, color = volColor, fontWeight = FontWeight.Bold)
+                                    Text("$sets Sätze", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
                                 }
-                                McXpBar(progress = (sets / 14f), color = volColor, height = 7.dp, segments = 7)
+                                McXpBar(progress = sets / 12f, color = AccentGreen, height = 6.dp)
                             }
                         }
                     }
@@ -484,200 +557,134 @@ fun TrainingOverloadScreen(
             }
         }
 
-        // Tag-Auswahl
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                days.forEach { (code, title) ->
-                    val shortTitle = title.substringAfter("– ").ifBlank { title }
-                    FilterChip(selected = selectedDay == code, onClick = { selectedDay = code }, label = { Text(shortTitle, maxLines = 1) }, modifier = Modifier.weight(1f))
-                }
-            }
-        }
+        items(days, key = { it.first }) { (dayCode, dayTitle) ->
+            val dayExercises = splitTemplates.filter { it.dayCode == dayCode }
+            val isExpanded = expandedDays[dayCode] ?: false
+            val totalDaySets = dayExercises.sumOf { it.targetSets }
 
-        // Aktionsleiste
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { showAddExercisePicker = true }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Übung +", style = MaterialTheme.typography.labelMedium)
-                }
-                OutlinedButton(onClick = { showCreateCustomExercise = true }, modifier = Modifier.weight(1f)) {
-                    Text("Eigene Übung", style = MaterialTheme.typography.labelMedium)
-                }
-                OutlinedButton(onClick = { vm.startRestTimer(120, currentDayTitle) }) {
-                    Icon(Icons.Default.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
-                }
-            }
-        }
-
-        // Übungskarten
-        items(dayExercises, key = { it.id }) { ex ->
-            val history = allSets.filter { it.exerciseName == ex.exerciseName }
-            val todaySets = history.filter { it.date == todayStr }.sortedBy { it.setNumber }
-            val isPR = remember(history, todayStr, ex.unit) {
-                ProgressAnalytics.isCurrentPR(history, todayStr, ex.unit)
-            }
-            val advice = remember(history, ex.unit, ex.weightStep, ex.repMin, ex.repMax) {
-                ProgressiveOverloadEngine.evaluate(ex, history)
-            }
-            val adviceColor = when (advice.statusColorHex) {
-                0xFF22C55E -> AccentGreen
-                0xFF38BDF8 -> AccentBlue
-                0xFFF59E0B -> AccentAmber
-                else -> AccentRed
-            }
-
-            var weightInput by remember(advice) { mutableStateOf(advice.suggestedWeight.toString()) }
-            var repsInput by remember(advice) { mutableStateOf(advice.suggestedReps.toString()) }
-            var rirInput by remember { mutableStateOf("1") }
-
-            McCard(borderColor = if (isPR) AccentGreen else CardBorder.copy(alpha = 0.65f)) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(ex.exerciseName, style = MaterialTheme.typography.titleSmall)
-                            }
-                            Text(
-                                "${ex.muscleGroup} • ${ex.targetSets}x ${ex.repMin}–${ex.repMax} Wdh. • Heute: ${todaySets.size}/${ex.targetSets}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MutedText
-                            )
-                            if (isPR) {
-                                Text("🏆 NEUER PR HEUTE!", style = MaterialTheme.typography.labelSmall, color = AccentGreen, fontWeight = FontWeight.ExtraBold)
-                            }
-                        }
-                        AssistChip(
-                            onClick = { vm.toggleExerciseUnit(ex) },
-                            label = { Text(ex.unit.uppercase(), fontWeight = FontWeight.Bold, color = AccentBlue) }
-                        )
-                    }
-
-                    if (ex.setupNote.isNotBlank()) {
-                        Text("Setup: ${ex.setupNote}", style = MaterialTheme.typography.labelSmall, color = AccentAmber)
-                    }
-
-                    // Quick Action Bar: Bild & Technik + Chart, Alternativen, Scheiben, Aufwärmen, Ziel/Notiz
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item {
-                            FilledTonalButton(
-                                onClick = { infoAndChartTarget = ex },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Bild & Chart", style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                        item {
-                            OutlinedButton(
-                                onClick = { swapTargetTemplate = ex },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Tauschen", style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                        item {
-                            OutlinedButton(
-                                onClick = {
-                                    val w = weightInput.replace(",", ".").toFloatOrNull() ?: advice.suggestedWeight
-                                    plateCalcTarget = ex.exerciseName to (w to ex.unit)
-                                },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) { Text("Scheiben", style = MaterialTheme.typography.labelSmall) }
-                        }
-                        item {
-                            OutlinedButton(
-                                onClick = {
-                                    val w = weightInput.replace(",", ".").toFloatOrNull() ?: advice.suggestedWeight
-                                    warmupTarget = ex.exerciseName to (w to ex.unit)
-                                },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) { Text("Aufwärmen", style = MaterialTheme.typography.labelSmall) }
-                        }
-                        item {
-                            OutlinedButton(
-                                onClick = { editTemplateTarget = ex },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) { Text("Ziel/Notiz", style = MaterialTheme.typography.labelSmall) }
-                        }
-                        item {
-                            IconButton(onClick = { vm.removeTemplateExercise(ex) }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp), tint = MutedText)
-                            }
-                        }
-                    }
-
-                    // Overload Empfehlung
-                    McSlot(
-                        containerColor = adviceColor.copy(alpha = 0.14f),
-                        borderColor = adviceColor.copy(alpha = 0.55f),
-                        modifier = Modifier.fillMaxWidth()
+            McCard {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { expandedDays[dayCode] = !isExpanded },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(Modifier.padding(10.dp)) {
-                            Text(advice.actionTitle, fontWeight = FontWeight.ExtraBold, color = adviceColor, style = MaterialTheme.typography.labelMedium)
-                            Text(advice.detail, style = MaterialTheme.typography.bodySmall)
+                        Column(Modifier.weight(1f)) {
+                            Text(dayTitle, style = MaterialTheme.typography.titleMedium, color = OnBgColor)
+                            Text("${dayExercises.size} Übungen • $totalDaySets Sätze", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall, color = AccentGreen)
                         }
+                        Icon(
+                            imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = "Aufklappen",
+                            tint = AccentGreen
+                        )
                     }
 
-                    // Satz loggen
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = weightInput,
-                            onValueChange = { weightInput = it },
-                            label = { Text(ex.unit) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = repsInput,
-                            onValueChange = { repsInput = it },
-                            label = { Text("Wdh.") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(0.9f),
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = rirInput,
-                            onValueChange = { rirInput = it },
-                            label = { Text("RIR") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(0.75f),
-                            singleLine = true
-                        )
-                        Button(onClick = {
-                            val w = weightInput.replace(",", ".").toFloatOrNull() ?: 0f
-                            val r = repsInput.toIntOrNull() ?: 0
-                            val rir = rirInput.toIntOrNull() ?: 1
-                            if (r > 0) vm.logWorkoutSet(ex, todaySets.size + 1, w, r, rir)
-                        }) { Text("Log") }
-                    }
+                    if (isExpanded) {
+                        HorizontalDivider(color = CardBorder.copy(alpha = 0.35f))
 
-                    // Heutige Sätze direkt sichtbar + Bearbeiten / Löschen (v2.1!)
-                    if (todaySets.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            todaySets.forEach { s ->
-                                McSlot(modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalButton(onClick = { addExerciseDayTarget = dayCode to dayTitle }, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Übung hinzufügen", style = MaterialTheme.typography.labelSmall)
+                            }
+                            OutlinedButton(onClick = { vm.startRestTimer(120, dayTitle) }) {
+                                Icon(Icons.Default.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                        }
+
+                        dayExercises.forEach { ex ->
+                            val catItem = catalog.firstOrNull { it.name.equals(ex.exerciseName, ignoreCase = true) }
+                            val visualType = catItem?.visualType ?: SeedData.visualTypeForMuscle(ex.muscleGroup)
+                            val history = allSets.filter { it.exerciseName == ex.exerciseName }
+                            val todaySets = history.filter { it.date == todayStr }.sortedBy { it.setNumber }
+                            val isPR = remember(history, todayStr, ex.unit) { ProgressAnalytics.isCurrentPR(history, todayStr, ex.unit) }
+                            val advice = remember(history, ex.unit, ex.weightStep, ex.repMin, ex.repMax) {
+                                ProgressiveOverloadEngine.evaluate(ex, history)
+                            }
+
+                            var weightInput by remember(advice) { mutableStateOf(advice.suggestedWeight.toString()) }
+                            var repsInput by remember(advice) { mutableStateOf(advice.suggestedReps.toString()) }
+                            var rirInput by remember { mutableStateOf("1") }
+
+                            McSlot(modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(ex.exerciseName, style = MaterialTheme.typography.titleSmall)
+                                            Text("${ex.targetSets} Sätze • ${ex.repMin}–${ex.repMax} Wdh.", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                                            if (isPR) Text("Neuer Rekord heute", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
+                                        }
+                                        AssistChip(onClick = { vm.toggleExerciseUnit(ex) }, label = { Text(ex.unit, color = AccentBlue) })
+                                    }
+
                                     Row(
-                                        Modifier.padding(horizontal = 10.dp, vertical = 4.dp).fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        Modifier.fillMaxWidth().clickable { infoAndChartTarget = ex },
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            "Satz ${s.setNumber}: ${s.weight} ${s.unit} × ${s.reps} Wdh. (RIR ${s.rir})",
-                                            fontFamily = FontFamily.Monospace,
-                                            style = MaterialTheme.typography.labelMedium
-                                        )
-                                        Row {
-                                            IconButton(onClick = { editSetTarget = s }, modifier = Modifier.size(28.dp)) {
-                                                Icon(Icons.Default.Edit, contentDescription = "Bearbeiten", modifier = Modifier.size(16.dp), tint = AccentBlue)
+                                        ExerciseVisualCanvas(visualType = visualType, muscleGroup = ex.muscleGroup, compact = true, modifier = Modifier.weight(1.1f))
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(advice.actionTitle, style = MaterialTheme.typography.labelSmall, color = AccentGreen, fontWeight = FontWeight.Bold)
+                                            Text("Tippen für Ausführung & Verlauf", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                                        }
+                                    }
+
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        item {
+                                            OutlinedButton(onClick = { infoAndChartTarget = ex }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                                                Text("Technik", style = MaterialTheme.typography.labelSmall)
                                             }
-                                            IconButton(onClick = { vm.deleteWorkoutSet(s) }, modifier = Modifier.size(28.dp)) {
-                                                Icon(Icons.Default.Delete, contentDescription = "Löschen", modifier = Modifier.size(16.dp), tint = AccentRed)
+                                        }
+                                        item {
+                                            OutlinedButton(onClick = { swapTargetTemplate = ex }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                                                Text("Tauschen", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                        item {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val w = weightInput.replace(",", ".").toFloatOrNull() ?: advice.suggestedWeight
+                                                    warmupTarget = ex.exerciseName to (w to ex.unit)
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                            ) { Text("Aufwärmen", style = MaterialTheme.typography.labelSmall) }
+                                        }
+                                        item {
+                                            OutlinedButton(onClick = { editTemplateTarget = ex }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                                                Text("Sätze", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                        item {
+                                            IconButton(onClick = { vm.removeTemplateExercise(ex) }, modifier = Modifier.size(28.dp)) {
+                                                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = MutedText)
+                                            }
+                                        }
+                                    }
+
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        OutlinedTextField(value = weightInput, onValueChange = { weightInput = it }, label = { Text(ex.unit) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
+                                        OutlinedTextField(value = repsInput, onValueChange = { repsInput = it }, label = { Text("Wdh.") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(0.85f), singleLine = true)
+                                        OutlinedTextField(value = rirInput, onValueChange = { rirInput = it }, label = { Text("RIR") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(0.75f), singleLine = true)
+                                        Button(onClick = {
+                                            val w = weightInput.replace(",", ".").toFloatOrNull() ?: 0f
+                                            val r = repsInput.toIntOrNull() ?: 0
+                                            val rir = rirInput.toIntOrNull() ?: 1
+                                            if (r > 0) vm.logWorkoutSet(ex, todaySets.size + 1, w, r, rir)
+                                        }) { Text("Log") }
+                                    }
+
+                                    todaySets.forEach { s ->
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Text("Satz ${s.setNumber}: ${s.weight} ${s.unit} × ${s.reps} (RIR ${s.rir})", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+                                            Row {
+                                                IconButton(onClick = { editSetTarget = s }, modifier = Modifier.size(24.dp)) {
+                                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp), tint = AccentBlue)
+                                                }
+                                                IconButton(onClick = { vm.deleteWorkoutSet(s) }, modifier = Modifier.size(24.dp)) {
+                                                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp), tint = AccentRed)
+                                                }
                                             }
                                         }
                                     }

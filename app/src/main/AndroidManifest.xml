@@ -33,7 +33,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.action.LAUNCHER" />
             </intent-filter>
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
@@ -50,6 +50,14 @@
                 <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
             </intent-filter>
         </activity-alias>
+
+        <receiver
+            android:name=".timer.RestTimerCancelReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.apexfit.app.ACTION_CANCEL_REST_TIMER" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".widget.ApexWidgetProvider"

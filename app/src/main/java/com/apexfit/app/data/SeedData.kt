@@ -50,161 +50,271 @@ object SeedData {
         else -> "PRESS"
     }
 
-    fun defaultInstructionsFor(name: String, muscleGroup: String): String {
+    private fun visualTypeForExercise(name: String, muscleGroup: String): String {
+        val n = name.lowercase()
         return when {
-            name.contains("Unterarm", true) || name.contains("Griffkraft", true) || name.contains("Wrist", true) || name.contains("Dead Hang", true) ->
-                "1. Unterarme sauber ablegen oder Stange fest mit den Fingern greifen (kein Reißen aus der Schulter).\n2. Bewegung kontrolliert über den vollen Handgelenks- oder Griffbereich führen.\n3. Am Endpunkt kurz spannen und langsam in die Streckung/Dehnung zurücklassen."
-            name.contains("Schrägbank", true) || name.contains("Incline", true) ->
-                "1. Bank auf 30° einstellen, Schulterblätter nach hinten-unten fixieren.\n2. Gewicht kontrolliert (2–3 Sek.) Richtung obere Brust absenken, Ellenbogen ca. 45° angewinkelt.\n3. Explosiv nach oben drücken, ohne die Schultern nach vorne zu schieben."
-            name.contains("Flachbank", true) || name.contains("Brustpresse", true) ->
-                "1. Füße fest am Boden, leichte natürliche Brücke, Schulterblätter stabil zusammenziehen.\n2. Kontrolliert bis zur vollen Brustdehnung absenken.\n3. Sauber aus der Brust nach oben/vorne drücken, oben kurz spannen."
-            name.contains("Fly", true) || name.contains("Butterfly", true) ->
-                "1. Brust stolz herausstrecken, Arme mit leichter, fester Beugung im Ellenbogen halten.\n2. Kontrolliert in die tiefe Dehnung öffnen.\n3. Die Oberarme bogenförmig vor der Brust zusammenführen und 1 Sek. anspannen."
-            name.contains("Klimmzüge", true) || name.contains("Latzug", true) ->
-                "1. Brust leicht zur Stange anheben, Schultern vor dem Zug aktiv nach unten senken.\n2. Ellenbogen eng nach unten Richtung Hüfte ziehen – nicht aus dem Bizeps reißen.\n3. Kontrolliert ganz nach oben in den vollen Lat-Stretch zurücklassen."
-            name.contains("Überzüge", true) || name.contains("Pullover", true) ->
-                "1. Leicht vorgebeugt stehen, Arme fast gestreckt halten.\n2. Griff im Bogen über den Latissimus Richtung Oberschenkel ziehen.\n3. Langsam bis über Kopfhöhe in den Stretch zurückführen."
-            name.contains("Kelso", true) ->
-                "1. Brust fest ans Polster, Arme bleiben die gesamte Bewegung über gestreckt.\n2. Nur die Schulterblätter maximal nach hinten-innen zusammenziehen (Retraktion) und 1 Sek. halten.\n3. Schulterblätter wieder ganz nach vorne in die Dehnung gleiten lassen."
-            name.contains("Rudern", true) || name.contains("Row", true) ->
-                "1. Rumpf stabil halten, kein Schwung aus dem unteren Rücken.\n2. Ellenbogen gezielt nach hinten führen, Schulterblätter am Ende sauber zusammenziehen.\n3. Kontrolliert zurück in die volle Dehnung des oberen Rückens."
-            name.contains("Reverse Butterfly", true) || name.contains("Face Pull", true) || name.contains("Rear Delt", true) || name.contains("Vorgebeugtes Seitheben", true) ->
-                "1. Schultern tief halten (nicht zu den Ohren ziehen).\n2. Arme nach hinten-außen führen, Fokus liegt auf der hinteren Schulter.\n3. Am Endpunkt kurz stoppen und langsam wieder absenken."
-            name.contains("Seitheben", true) || name.contains("Lateral", true) ->
-                "1. Leicht nach vorne gebeugt (ca. 10°), Arme in der Schulterblattebene leicht vor dem Körper.\n2. Seitlich bis auf Schulterhöhe anheben – Handgelenk bleibt neutral.\n3. Langsam gegen die Schwerkraft/Kabelzug zurückführen."
-            name.contains("Schulterdrücken", true) || name.contains("Overhead Press", true) || name.contains("Schulterpresse", true) ->
-                "1. Rumpf fest anspannen, Ellenbogen leicht vor dem Körper (ca. 30° nach innen).\n2. Gewicht kontrolliert bis auf Kinn-/Ohrhöhe absenken.\n3. Senkrecht nach oben drücken, ohne ins Hohlkreuz zu fallen."
-            name.contains("Bulgarian", true) ->
-                "1. Hinteren Fuß entspannt ablegen, Oberkörper leicht nach vorne neigen für mehr Balance.\n2. Knie kontrolliert tief nach vorne-unten führen, Gewicht liegt auf dem vorderen Fuß.\n3. Kraftvoll über die ganze vordere Fußsohle nach oben drücken."
-            name.contains("Beinpresse", true) || name.contains("Hack Squat", true) || name.contains("Kniebeuge", true) ->
-                "1. Füße schulterbreit (bei Sumo weiter & Zehen leicht auswärts), Rumpf fest unter Spannung.\n2. Tief und kontrolliert absenken, Knie folgen der Fußspitzen-Richtung.\n3. Sauber und kraftvoll hochdrücken, Knie oben nicht hart durchschlagen."
-            name.contains("Beinstrecker", true) ->
-                "1. Polster knapp über dem Sprunggelenk, Rücken und Hüfte fest im Sitz fixieren.\n2. Beine vollständig strecken und den Quadrizeps oben 1 Sek. maximal anspannen.\n3. Langsam über 2–3 Sekunden absenken."
-            name.contains("Rumänisches", true) || name.contains("RDL", true) ->
-                "1. Knie minimal gebeugt fixieren, Stange/Hanteln eng an den Oberschenkeln führen.\n2. Hüfte weit nach hinten schieben, Rücken bleibt absolut gerade, bis ein starker Zug in den Hamstrings entsteht.\n3. Hüfte kraftvoll nach vorne drücken, um wieder aufrecht zu stehen."
-            name.contains("Beinbeugen", true) ->
-                "1. Knie exakt auf Höhe der Drehachse einstellen, Oberschenkel fest fixieren.\n2. Fersen kraftvoll bis zur vollen Beugung ziehen.\n3. Langsam bis fast in die volle Streckung zurücklassen."
-            name.contains("Hyperextension", true) || name.contains("Hip Thrust", true) || name.contains("Glute", true) ->
-                "1. Fokus auf aktive Hüftstreckung aus dem Gesäß, nicht aus überstrecktem Hohlkreuz.\n2. Oben das Gesäß 1 Sek. bewusst fest anspannen.\n3. Langsam und kontrolliert zurück in die Dehnung."
-            name.contains("Adduktion", true) || name.contains("Abduktion", true) || name.contains("Copenhagen", true) ->
-                "1. Aufrecht und stabil sitzen/liegen, Bewegung erfolgt rein aus der Hüfte.\n2. Kontrolliert in den vollen Bewegungsradius gehen und am Endpunkt 1 Sek. halten.\n3. Kein Abfedern am Umkehrpunkt."
-            name.contains("Waden", true) ->
-                "1. Ganz tief in die maximale Dehnung der Achillessehne absenken und unten 1–2 Sek. pausieren (nimmt den Feder-Effekt raus).\n2. Kraftvoll so hoch wie möglich auf die Fußballen drücken.\n3. Oben kurz halten und wieder langsam absenken."
-            name.contains("Curl", true) ->
-                "1. Oberarme stabil am Körper (bzw. beim Recline/Sigma Curl leicht hinter dem Körper für vollen Stretch).\n2. Kontrolliert ohne Schwung aus der Schulter hochcurlen.\n3. Langsam in die volle Streckung ablassen."
-            name.contains("Trizeps", true) || name.contains("Dips", true) ->
-                "1. Ellenbogen eng und ruhig halten (bei Overhead-Varianten volle Dehnung des langen Kopfes nutzen).\n2. Arme sauber durchstrecken und Trizeps am Ende kurz anspannen.\n3. Kontrolliert zurück in die tiefe Beugung."
-            else ->
-                "1. Stabile Ausgangsposition einnehmen und Zielmuskel ($muscleGroup) aktiv anspannen.\n2. Gewicht über den vollen Bewegungsradius kontrolliert absenken (2–3 Sek.).\n3. Sauber und ohne Schwung gegen den Widerstand arbeiten."
+            n.contains("fly") || n.contains("butterfly") || n.contains("pec deck") -> "FLY"
+            n.contains("schräg") || n.contains("incline") -> "INCLINE_PRESS"
+            n.contains("flachbank") || n.contains("brustpresse") || n.contains("bankdrücken") -> "FLAT_PRESS"
+            n.contains("schulterdrücken") || n.contains("overhead press") || n.contains("schulterpresse") || n.contains("arnold") || n.contains("frontheben") -> "SHOULDER_PRESS"
+            n.contains("klimmzüge") || n.contains("latzug") || n.contains("pullover") || n.contains("überzüge") -> "PULL_VERT"
+            n.contains("kelso") || n.contains("shrug") -> "SHRUG"
+            n.contains("rudern") || n.contains("row") -> "ROW"
+            n.contains("reverse") || n.contains("face pull") || n.contains("rear delt") || n.contains("vorgebeugtes seitheben") -> "REAR_DELT"
+            n.contains("seitheben") || n.contains("lateral") -> "LATERAL"
+            n.contains("bulgarian") || n.contains("split squat") || n.contains("ausfallschritt") || n.contains("lunge") -> "LUNGE"
+            n.contains("beinstrecker") || n.contains("leg extension") || n.contains("sissy") -> "LEG_EXT"
+            n.contains("beinpresse") || n.contains("hack squat") || n.contains("kniebeuge") || n.contains("squat") -> "SQUAT"
+            n.contains("beinbeugen") || n.contains("leg curl") || n.contains("nordic") -> "LEG_CURL"
+            n.contains("rumänisches") || n.contains("rdl") || n.contains("kreuzheben") || n.contains("good morning") -> "HINGE"
+            n.contains("hip thrust") || n.contains("glute") || n.contains("hyperextension") || n.contains("kickback") -> "GLUTE_BRIDGE"
+            n.contains("adduktion") || n.contains("abduktion") || n.contains("copenhagen") -> "HIP"
+            n.contains("waden") -> "CALF"
+            n.contains("hammer") -> "HAMMER_CURL"
+            n.contains("preacher") || n.contains("scott") -> "PREACHER_CURL"
+            n.contains("unterarm") || n.contains("wrist") || n.contains("griffkraft") || n.contains("dead hang") || n.contains("farmer") -> "FOREARM"
+            n.contains("curl") -> "CURL"
+            n.contains("overhead") || n.contains("french") || n.contains("skull") -> "OVERHEAD_TRI"
+            n.contains("dip") -> "DIP"
+            n.contains("trizeps") || n.contains("pushdown") -> "TRICEPS"
+            else -> visualTypeForMuscle(muscleGroup)
         }
     }
 
-    fun defaultExerciseCatalog(): List<ExerciseCatalogEntity> = listOf(
-        // Obere Brust
-        ExerciseCatalogEntity(name = "Schrägbankdrücken Kurzhantel", muscleGroup = "Obere Brust", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f, setupNote = "Bank auf 30° einstellen"),
-        ExerciseCatalogEntity(name = "Schrägbankdrücken Langhantel", muscleGroup = "Obere Brust", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Schrägbankdrücken Multipresse", muscleGroup = "Obere Brust", equipment = "Multipresse", defaultUnit = "kg", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Incline Chest Press Maschine", muscleGroup = "Obere Brust", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
-        ExerciseCatalogEntity(name = "Low-to-High Cable Flys", muscleGroup = "Obere Brust", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+    fun defaultInstructionsFor(name: String, muscleGroup: String): String {
+        return when {
+            name.contains("Unterarm", true) || name.contains("Griffkraft", true) || name.contains("Wrist", true) || name.contains("Dead Hang", true) || name.contains("Farmer", true) ->
+                "1. Unterarme stabil ablegen oder Gewicht fest greifen ohne den Rumpf zu verdrehen.\n2. Bewegung kontrolliert über den vollen Gelenk- oder Griffweg ausführen.\n3. Am Endpunkt kurz spannen und langsam in die Dehnung zurücklassen."
+            name.contains("Schrägbank", true) || name.contains("Incline", true) ->
+                "1. Bank auf ca. 30° einstellen, Schulterblätter nach hinten-unten fixieren.\n2. Gewicht kontrolliert zur oberen Brust absenken, Ellenbogen leicht angewinkelt.\n3. Kraftvoll nach oben drücken, ohne die Schultern nach vorne zu schieben."
+            name.contains("Flachbank", true) || name.contains("Brustpresse", true) || name.contains("Fly", true) || name.contains("Butterfly", true) ->
+                "1. Schulterblätter stabil auf der Lehne fixieren, Brust leicht aufrichten.\n2. Kontrolliert in die Dehnung führen, ohne das Schultergelenk zu überlasten.\n3. Aus der Brust sauber zusammendrücken und kurz spannen."
+            name.contains("Klimmzüge", true) || name.contains("Latzug", true) || name.contains("Überzüge", true) || name.contains("Pullover", true) ->
+                "1. Schultern vor dem Zug aktiv nach unten ziehen und den Rumpf stabil halten.\n2. Zugbewegung aus dem Latissimus führen, nicht mit Schwung reißen.\n3. Kontrolliert zurück in die volle Dehnung des seitlichen Rückens."
+            name.contains("Rudern", true) || name.contains("Row", true) || name.contains("Kelso", true) ->
+                "1. Oberkörper stabil halten, keinen Schwung aus dem unteren Rücken holen.\n2. Ellenbogen bzw. Schulterblätter gezielt nach hinten führen.\n3. Kontrolliert zurück in die Dehnung des oberen Rückens."
+            name.contains("Seitheben", true) || name.contains("Lateral", true) || name.contains("Reverse", true) || name.contains("Face Pull", true) ->
+                "1. Schultern entspannt tief halten, nicht zu den Ohren ziehen.\n2. Arme kontrolliert seitlich oder nach hinten-außen führen.\n3. Langsam gegen den Widerstand absenken."
+            name.contains("Schulterdrücken", true) || name.contains("Overhead Press", true) || name.contains("Schulterpresse", true) ->
+                "1. Rumpf fest anspannen, Hantel oder Griffe kontrolliert bis Kinn-/Ohrhöhe führen.\n2. Senkrecht nach oben drücken, ohne ins Hohlkreuz zu fallen.\n3. Sauber und kontrolliert ablassen."
+            name.contains("Bulgarian", true) || name.contains("Beinpresse", true) || name.contains("Hack Squat", true) || name.contains("Kniebeuge", true) || name.contains("Beinstrecker", true) ->
+                "1. Füße bzw. Polster stabil ausrichten, Rumpf unter Spannung halten.\n2. Tief und kontrolliert absenken, Knie sauber in Richtung Fußspitzen führen.\n3. Kraftvoll hochdrücken, ohne oben hart durchzuschlagen."
+            name.contains("Rumänisches", true) || name.contains("RDL", true) || name.contains("Beinbeugen", true) || name.contains("Hip Thrust", true) || name.contains("Hyperextension", true) ->
+                "1. Hüfte bzw. Knieachse sauber führen, Rücken neutral stabil halten.\n2. Kontrolliert in die Dehnung gehen und am Endpunkt kurz spannen.\n3. Kraftvoll über die hintere Kette / Hüfte zurück in die Ausgangsposition."
+            name.contains("Adduktion", true) || name.contains("Abduktion", true) || name.contains("Copenhagen", true) ->
+                "1. Aufrecht und stabil sitzen oder stützen, Bewegung rein aus der Hüfte.\n2. Kontrolliert in den vollen Bewegungsradius gehen.\n3. Ohne Abfedern zurückführen."
+            name.contains("Waden", true) ->
+                "1. Unten in der vollen Dehnung 1 Sek. pausieren, um den Feder-Effekt zu vermeiden.\n2. Kraftvoll auf die Fußballen drücken und oben kurz spannen.\n3. Langsam und kontrolliert absenken."
+            name.contains("Curl", true) ->
+                "1. Oberarme stabil halten, keinen Schwung aus der Schulter holen.\n2. Kontrolliert hochcurlen und am Endpunkt kurz anspannen.\n3. Langsam in die Streckung ablassen."
+            name.contains("Trizeps", true) || name.contains("Dips", true) ->
+                "1. Ellenbogen stabil positionieren und sauber durchstrecken.\n2. Trizeps am Ende kurz spannen.\n3. Kontrolliert zurück in die Beugung."
+            else ->
+                "1. Stabile Position einnehmen und $muscleGroup gezielt anspannen.\n2. Gewicht kontrolliert bewegen.\n3. Sauber ohne Schwung trainieren."
+        }
+    }
 
-        // Brust
-        ExerciseCatalogEntity(name = "Flachbankdrücken Langhantel", muscleGroup = "Brust", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Flachbankdrücken Kurzhantel", muscleGroup = "Brust", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
-        ExerciseCatalogEntity(name = "Brustpresse Maschine", muscleGroup = "Brust", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
-        ExerciseCatalogEntity(name = "Cable Flys (Mitte)", muscleGroup = "Brust", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Butterfly / Pec Deck", muscleGroup = "Brust", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+    fun defaultExerciseCatalog(): List<ExerciseCatalogEntity> {
+        val rawList = listOf(
+            // 1. Obere Brust (10 Übungen)
+            ExerciseCatalogEntity(name = "Schrägbankdrücken Kurzhantel", muscleGroup = "Obere Brust", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f, setupNote = "Bank auf 30° einstellen"),
+            ExerciseCatalogEntity(name = "Schrägbankdrücken Langhantel", muscleGroup = "Obere Brust", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Schrägbankdrücken Multipresse", muscleGroup = "Obere Brust", equipment = "Multipresse", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Incline Chest Press Maschine", muscleGroup = "Obere Brust", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Low-to-High Cable Flys", muscleGroup = "Obere Brust", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Schrägbank-Fly Kurzhantel", muscleGroup = "Obere Brust", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Incline Hammer Strength Press", muscleGroup = "Obere Brust", equipment = "Maschine", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Schrägbankdrücken Kabelzug", muscleGroup = "Obere Brust", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Einarmiges Schrägbankdrücken KH", muscleGroup = "Obere Brust", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "Landmine Chest Press (Schräg)", muscleGroup = "Obere Brust", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
 
-        // Latissimus
-        ExerciseCatalogEntity(name = "Klimmzüge (Pull-ups)", muscleGroup = "Latissimus", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 1.25f),
-        ExerciseCatalogEntity(name = "Latzug Enger Griff Kabelzug", muscleGroup = "Latissimus", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 5.0f),
-        ExerciseCatalogEntity(name = "Latzug Breiter Griff Kabelzug", muscleGroup = "Latissimus", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 5.0f),
-        ExerciseCatalogEntity(name = "Einarmiger Latzug Kabelzug", muscleGroup = "Latissimus", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Überzüge Kabelzug (Pullovers)", muscleGroup = "Latissimus", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            // 2. Brust (10 Übungen)
+            ExerciseCatalogEntity(name = "Flachbankdrücken Langhantel", muscleGroup = "Brust", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Flachbankdrücken Kurzhantel", muscleGroup = "Brust", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "Brustpresse Maschine", muscleGroup = "Brust", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Cable Flys (Mitte)", muscleGroup = "Brust", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Butterfly / Pec Deck", muscleGroup = "Brust", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Flachbank-Fly Kurzhantel", muscleGroup = "Brust", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Liegestütze (Gewichtet / Defizit)", muscleGroup = "Brust", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Brust-Dips vorgebeugt", muscleGroup = "Brust", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "High-to-Low Cable Flys", muscleGroup = "Brust", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Flat Machine Press (Plate Loaded)", muscleGroup = "Brust", equipment = "Maschine", defaultUnit = "kg", defaultWeightStep = 2.5f),
 
-        // Oberer Rücken
-        ExerciseCatalogEntity(name = "Sitzendes Rudern V-Griff Kabelzug", muscleGroup = "Oberer Rücken", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 5.0f),
-        ExerciseCatalogEntity(name = "Kelso Shrugs (Rudermaschine)", muscleGroup = "Oberer Rücken", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f, setupNote = "Arme gestreckt lassen, nur Schulterblätter retrahieren"),
-        ExerciseCatalogEntity(name = "Chest-Supported T-Bar Row", muscleGroup = "Oberer Rücken", equipment = "Maschine", defaultUnit = "kg", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Langhantelrudern vorgebeugt", muscleGroup = "Oberer Rücken", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Einarmiges Kurzhantelrudern", muscleGroup = "Oberer Rücken", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
-        ExerciseCatalogEntity(name = "High Row Maschine", muscleGroup = "Oberer Rücken", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            // 3. Latissimus (10 Übungen)
+            ExerciseCatalogEntity(name = "Klimmzüge (Pull-ups)", muscleGroup = "Latissimus", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 1.25f),
+            ExerciseCatalogEntity(name = "Latzug Enger Griff Kabelzug", muscleGroup = "Latissimus", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Latzug Breiter Griff Kabelzug", muscleGroup = "Latissimus", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Einarmiger Latzug Kabelzug", muscleGroup = "Latissimus", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Überzüge Kabelzug (Pullovers)", muscleGroup = "Latissimus", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Überzüge Kurzhantel (Pullover)", muscleGroup = "Latissimus", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "Lat Pulldown Maschine", muscleGroup = "Latissimus", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Neutralgriff Klimmzüge (Chin-ups)", muscleGroup = "Latissimus", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 1.25f),
+            ExerciseCatalogEntity(name = "Einarmiges Rudern Kabelzug (Lat)", muscleGroup = "Latissimus", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Straight-Arm Rope Pulldown", muscleGroup = "Latissimus", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
 
-        // Hintere Schulter
-        ExerciseCatalogEntity(name = "Reverse Butterfly Maschine", muscleGroup = "Hintere Schulter", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
-        ExerciseCatalogEntity(name = "Face Pulls Kabelzug", muscleGroup = "Hintere Schulter", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Vorgebeugtes Seitheben Kurzhantel", muscleGroup = "Hintere Schulter", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
-        ExerciseCatalogEntity(name = "Rear Delt Cable Pulls", muscleGroup = "Hintere Schulter", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            // 4. Oberer Rücken (10 Übungen)
+            ExerciseCatalogEntity(name = "Sitzendes Rudern V-Griff Kabelzug", muscleGroup = "Oberer Rücken", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Kelso Shrugs (Rudermaschine)", muscleGroup = "Oberer Rücken", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Chest-Supported T-Bar Row", muscleGroup = "Oberer Rücken", equipment = "Maschine", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Langhantelrudern vorgebeugt", muscleGroup = "Oberer Rücken", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Einarmiges Kurzhantelrudern", muscleGroup = "Oberer Rücken", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "High Row Maschine", muscleGroup = "Oberer Rücken", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Breites Rudern Kabelzug", muscleGroup = "Oberer Rücken", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Schrägbank-Kurzhantelrudern", muscleGroup = "Oberer Rücken", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "T-Bar Rudern frei", muscleGroup = "Oberer Rücken", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Shrugs Kurzhantel / Langhantel", muscleGroup = "Oberer Rücken", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
 
-        // Seitliche Schulter
-        ExerciseCatalogEntity(name = "Einarmiges Seitheben Kabelzug", muscleGroup = "Seitliche Schulter", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f, setupNote = "Kabel auf Handgelenkshöhe"),
-        ExerciseCatalogEntity(name = "Seitheben sitzend Kurzhantel", muscleGroup = "Seitliche Schulter", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
-        ExerciseCatalogEntity(name = "Seitheben Maschine", muscleGroup = "Seitliche Schulter", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
-        ExerciseCatalogEntity(name = "Egyptian Cable Lateral Raise", muscleGroup = "Seitliche Schulter", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            // 5. Hintere Schulter (10 Übungen)
+            ExerciseCatalogEntity(name = "Reverse Butterfly Maschine", muscleGroup = "Hintere Schulter", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Face Pulls Kabelzug", muscleGroup = "Hintere Schulter", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Vorgebeugtes Seitheben Kurzhantel", muscleGroup = "Hintere Schulter", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Rear Delt Cable Pulls", muscleGroup = "Hintere Schulter", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Schrägbank-Reverse-Fly Kurzhantel", muscleGroup = "Hintere Schulter", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Einarmige Reverse Cable Flys", muscleGroup = "Hintere Schulter", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Reverse Pec Deck einarmig", muscleGroup = "Hintere Schulter", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Lying Rear Delt Raises", muscleGroup = "Hintere Schulter", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "High-Cable Rear Delt Row", muscleGroup = "Hintere Schulter", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Band / Cable Pull-Aparts", muscleGroup = "Hintere Schulter", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
 
-        // Vordere Schulter
-        ExerciseCatalogEntity(name = "Schulterdrücken sitzend Kurzhantel", muscleGroup = "Vordere Schulter", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
-        ExerciseCatalogEntity(name = "Overhead Press Langhantel", muscleGroup = "Vordere Schulter", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Schulterpresse Maschine", muscleGroup = "Vordere Schulter", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            // 6. Seitliche Schulter (10 Übungen)
+            ExerciseCatalogEntity(name = "Einarmiges Seitheben Kabelzug", muscleGroup = "Seitliche Schulter", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Seitheben sitzend Kurzhantel", muscleGroup = "Seitliche Schulter", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Seitheben Maschine", muscleGroup = "Seitliche Schulter", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Egyptian Cable Lateral Raise", muscleGroup = "Seitliche Schulter", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Seitheben stehend Kurzhantel", muscleGroup = "Seitliche Schulter", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Beidarmiges Seitheben Kabelzug", muscleGroup = "Seitliche Schulter", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Schrägbank-Seitheben (Lean-In)", muscleGroup = "Seitliche Schulter", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Cuffed Cable Lateral Raise", muscleGroup = "Seitliche Schulter", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Lateral Raise Maschine (Plate)", muscleGroup = "Seitliche Schulter", equipment = "Maschine", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Partial Cable Lateral Raises", muscleGroup = "Seitliche Schulter", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
 
-        // Quads
-        ExerciseCatalogEntity(name = "Bulgarian Split Squat Kurzhantel", muscleGroup = "Quads", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
-        ExerciseCatalogEntity(name = "Beinpresse sitzend", muscleGroup = "Quads", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 10.0f),
-        ExerciseCatalogEntity(name = "Einbeinige Beinpresse Maschine", muscleGroup = "Quads", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
-        ExerciseCatalogEntity(name = "Sumo-Kniebeuge Langhantel", muscleGroup = "Quads", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Hack Squat Maschine", muscleGroup = "Quads", equipment = "Maschine", defaultUnit = "kg", defaultWeightStep = 5.0f),
-        ExerciseCatalogEntity(name = "Beinstrecker Maschine (Leg Extension)", muscleGroup = "Quads", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            // 7. Vordere Schulter (10 Übungen)
+            ExerciseCatalogEntity(name = "Schulterdrücken sitzend Kurzhantel", muscleGroup = "Vordere Schulter", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "Overhead Press Langhantel", muscleGroup = "Vordere Schulter", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Schulterpresse Maschine", muscleGroup = "Vordere Schulter", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Schulterdrücken Multipresse", muscleGroup = "Vordere Schulter", equipment = "Multipresse", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Arnold Press Kurzhantel", muscleGroup = "Vordere Schulter", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "Frontheben Kabelzug", muscleGroup = "Vordere Schulter", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Frontheben Kurzhantel", muscleGroup = "Vordere Schulter", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Landmine Press", muscleGroup = "Vordere Schulter", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Stehendes Kurzhantel-Drücken", muscleGroup = "Vordere Schulter", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "Seated Shoulder Press (Plate)", muscleGroup = "Vordere Schulter", equipment = "Maschine", defaultUnit = "kg", defaultWeightStep = 2.5f),
 
-        // Hamstrings
-        ExerciseCatalogEntity(name = "Rumänisches Kreuzheben Langhantel (RDL)", muscleGroup = "Hamstrings", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Rumänisches Kreuzheben Kurzhantel", muscleGroup = "Hamstrings", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
-        ExerciseCatalogEntity(name = "Beinbeugen sitzend Maschine", muscleGroup = "Hamstrings", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
-        ExerciseCatalogEntity(name = "Beinbeugen liegend Maschine", muscleGroup = "Hamstrings", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            // 8. Quads (10 Übungen)
+            ExerciseCatalogEntity(name = "Bulgarian Split Squat Kurzhantel", muscleGroup = "Quads", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "Beinpresse sitzend", muscleGroup = "Quads", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 10.0f),
+            ExerciseCatalogEntity(name = "Einbeinige Beinpresse Maschine", muscleGroup = "Quads", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Sumo-Kniebeuge Langhantel", muscleGroup = "Quads", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Hack Squat Maschine", muscleGroup = "Quads", equipment = "Maschine", defaultUnit = "kg", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Beinstrecker Maschine (Leg Extension)", muscleGroup = "Quads", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Kniebeuge Langhantel (High Bar)", muscleGroup = "Quads", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Pendulum Squat Maschine", muscleGroup = "Quads", equipment = "Maschine", defaultUnit = "kg", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Sissy Squat / Quad-Lean", muscleGroup = "Quads", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Ausfallschritte (Walking Lunges)", muscleGroup = "Quads", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
 
-        // Glutes / Unterer Rücken
-        ExerciseCatalogEntity(name = "Hyperextension Gewichtet", muscleGroup = "Glutes / Unterer Rücken", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Hip Thrust Langhantel", muscleGroup = "Glutes / Unterer Rücken", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 5.0f),
-        ExerciseCatalogEntity(name = "Glute Kickbacks Kabelzug", muscleGroup = "Glutes / Unterer Rücken", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            // 9. Hamstrings (10 Übungen)
+            ExerciseCatalogEntity(name = "Rumänisches Kreuzheben Langhantel (RDL)", muscleGroup = "Hamstrings", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Rumänisches Kreuzheben Kurzhantel", muscleGroup = "Hamstrings", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "Beinbeugen sitzend Maschine", muscleGroup = "Hamstrings", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Beinbeugen liegend Maschine", muscleGroup = "Hamstrings", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Einbeiniges Beinbeugen liegend", muscleGroup = "Hamstrings", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Einbeiniges Beinbeugen sitzend", muscleGroup = "Hamstrings", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Good Mornings Langhantel", muscleGroup = "Hamstrings", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Kreuzheben mit gestreckten Beinen", muscleGroup = "Hamstrings", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Nordic Hamstring Curl", muscleGroup = "Hamstrings", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Kabel-Beinbeugen stehend", muscleGroup = "Hamstrings", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
 
-        // Adduktoren
-        ExerciseCatalogEntity(name = "Hüftadduktion Maschine", muscleGroup = "Adduktoren", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
-        ExerciseCatalogEntity(name = "Kabel-Adduktion stehend", muscleGroup = "Adduktoren", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Copenhagen Plank (Gewichtet)", muscleGroup = "Adduktoren", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            // 10. Glutes / Unterer Rücken (10 Übungen)
+            ExerciseCatalogEntity(name = "Hyperextension Gewichtet", muscleGroup = "Glutes / Unterer Rücken", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Hip Thrust Langhantel", muscleGroup = "Glutes / Unterer Rücken", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Glute Kickbacks Kabelzug", muscleGroup = "Glutes / Unterer Rücken", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Hip Thrust Maschine", muscleGroup = "Glutes / Unterer Rücken", equipment = "Maschine", defaultUnit = "kg", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Glute Bridge Kurzhantel", muscleGroup = "Glutes / Unterer Rücken", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Back Extension Maschine", muscleGroup = "Glutes / Unterer Rücken", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Step-Ups hoch (Glute Fokus)", muscleGroup = "Glutes / Unterer Rücken", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "Reverse Hyperextension", muscleGroup = "Glutes / Unterer Rücken", equipment = "Maschine", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Sumo RDL Kurzhantel", muscleGroup = "Glutes / Unterer Rücken", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "45° Glute Ham Raise", muscleGroup = "Glutes / Unterer Rücken", equipment = "Maschine", defaultUnit = "kg", defaultWeightStep = 2.5f),
 
-        // Abduktoren
-        ExerciseCatalogEntity(name = "Hüftabduktion Maschine", muscleGroup = "Abduktoren", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
-        ExerciseCatalogEntity(name = "Kabel-Abduktion stehend", muscleGroup = "Abduktoren", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            // 11. Adduktoren (10 Übungen)
+            ExerciseCatalogEntity(name = "Hüftadduktion Maschine", muscleGroup = "Adduktoren", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Kabel-Adduktion stehend", muscleGroup = "Adduktoren", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Copenhagen Plank (Gewichtet)", muscleGroup = "Adduktoren", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Sumo-Squat Kurzhantel (Adduktoren)", muscleGroup = "Adduktoren", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "Cossack Squat / Seitliche Kniebeuge", muscleGroup = "Adduktoren", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "Einbeinige Adduktion Kabelzug", muscleGroup = "Adduktoren", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Adduktor-Maschine einbeinig", muscleGroup = "Adduktoren", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Side Lunge mit Glute/Adduktor-Fokus", muscleGroup = "Adduktoren", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "Ball Squeeze / Isometrisch Adduktor", muscleGroup = "Adduktoren", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Beinpresse breit & tief", muscleGroup = "Adduktoren", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 10.0f),
 
-        // Waden
-        ExerciseCatalogEntity(name = "Wadenheben stehend Kurzhantel", muscleGroup = "Waden", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
-        ExerciseCatalogEntity(name = "Wadenheben stehend Maschine", muscleGroup = "Waden", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 10.0f),
-        ExerciseCatalogEntity(name = "Wadenheben sitzend Maschine", muscleGroup = "Waden", equipment = "Maschine", defaultUnit = "kg", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Wadenheben in der Beinpresse", muscleGroup = "Waden", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 10.0f),
+            // 12. Abduktoren (10 Übungen)
+            ExerciseCatalogEntity(name = "Hüftabduktion Maschine", muscleGroup = "Abduktoren", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Kabel-Abduktion stehend", muscleGroup = "Abduktoren", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Seitliches Beinheben im Liegen", muscleGroup = "Abduktoren", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Clamshells mit Band", muscleGroup = "Abduktoren", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Monster Walk (Seitwärts)", muscleGroup = "Abduktoren", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Einbeinige Abduktion Kabelzug", muscleGroup = "Abduktoren", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Abduktor-Maschine vorgebeugt", muscleGroup = "Abduktoren", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Standing Hip Abduction (Cuff)", muscleGroup = "Abduktoren", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Side Plank mit Beinheben", muscleGroup = "Abduktoren", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Banded Glute Bridge (Knie nach außen)", muscleGroup = "Abduktoren", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 2.5f),
 
-        // Bizeps
-        ExerciseCatalogEntity(name = "Recline / Sigma Curl Kurzhantel", muscleGroup = "Bizeps", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f, setupNote = "Bank auf 45° für vollen Stretch"),
-        ExerciseCatalogEntity(name = "African Curl", muscleGroup = "Bizeps", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
-        ExerciseCatalogEntity(name = "Hammer Curls Kurzhantel", muscleGroup = "Bizeps", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
-        ExerciseCatalogEntity(name = "Kabelcurls SZ-Stange", muscleGroup = "Bizeps", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Preacher Curls Maschine", muscleGroup = "Bizeps", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            // 13. Waden (10 Übungen)
+            ExerciseCatalogEntity(name = "Wadenheben stehend Kurzhantel", muscleGroup = "Waden", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "Wadenheben stehend Maschine", muscleGroup = "Waden", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 10.0f),
+            ExerciseCatalogEntity(name = "Wadenheben sitzend Maschine", muscleGroup = "Waden", equipment = "Maschine", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Wadenheben in der Beinpresse", muscleGroup = "Waden", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 10.0f),
+            ExerciseCatalogEntity(name = "Einbeiniges Wadenheben stehend KH", muscleGroup = "Waden", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "Wadenheben Hack Squat", muscleGroup = "Waden", equipment = "Maschine", defaultUnit = "kg", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Wadenheben Multipresse", muscleGroup = "Waden", equipment = "Multipresse", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Donkey Calf Raise", muscleGroup = "Waden", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 10.0f),
+            ExerciseCatalogEntity(name = "Einbeiniges Wadenheben sitzend", muscleGroup = "Waden", equipment = "Maschine", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Tibialis / Waden-Stretch-Hold", muscleGroup = "Waden", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 1.0f),
 
-        // Trizeps
-        ExerciseCatalogEntity(name = "Trizepsdrücken Kabel (Pushdowns)", muscleGroup = "Trizeps", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Overhead Trizeps Extensions Kabel", muscleGroup = "Trizeps", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Trizepsdrücken Kurzhantel", muscleGroup = "Trizeps", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
-        ExerciseCatalogEntity(name = "Trizepsdrücken Maschine", muscleGroup = "Trizeps", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
-        ExerciseCatalogEntity(name = "Trizeps-Dips", muscleGroup = "Trizeps", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            // 14. Bizeps (10 Übungen)
+            ExerciseCatalogEntity(name = "Recline / Sigma Curl Kurzhantel", muscleGroup = "Bizeps", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "African Curl", muscleGroup = "Bizeps", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Hammer Curls Kurzhantel", muscleGroup = "Bizeps", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Kabelcurls SZ-Stange", muscleGroup = "Bizeps", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Preacher Curls Maschine", muscleGroup = "Bizeps", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "SZ-Langhantelcurls", muscleGroup = "Bizeps", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Einarmige Kabelcurls", muscleGroup = "Bizeps", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Konzentrationscurls Kurzhantel", muscleGroup = "Bizeps", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Scott-Curls Kurzhantel", muscleGroup = "Bizeps", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Cross-Body Hammer Curls", muscleGroup = "Bizeps", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
 
-        // Unterarm & Griffkraft
-        ExerciseCatalogEntity(name = "Unterarm-Curls (Handgelenkbeugen KH)", muscleGroup = "Unterarm & Griffkraft", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f, setupNote = "Unterarme auf Oberschenkel oder Bank ablegen"),
-        ExerciseCatalogEntity(name = "Reverse Unterarm-Curls (Handgelenkstrecken)", muscleGroup = "Unterarm & Griffkraft", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
-        ExerciseCatalogEntity(name = "Kabel-Unterarmcurls", muscleGroup = "Unterarm & Griffkraft", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
-        ExerciseCatalogEntity(name = "Griffkraft Dead Hang (Stange halten)", muscleGroup = "Unterarm & Griffkraft", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 2.5f, setupNote = "Wdh.-Feld = Sekunden gehalten"),
-        ExerciseCatalogEntity(name = "Reverse Curls SZ / Kabel", muscleGroup = "Unterarm & Griffkraft", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f)
-    ).map {
-        it.copy(
-            instructions = defaultInstructionsFor(it.name, it.muscleGroup),
-            visualType = visualTypeForMuscle(it.muscleGroup)
+            // 15. Trizeps (10 Übungen)
+            ExerciseCatalogEntity(name = "Trizepsdrücken Kabel (Pushdowns)", muscleGroup = "Trizeps", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Overhead Trizeps Extensions Kabel", muscleGroup = "Trizeps", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Trizepsdrücken Kurzhantel", muscleGroup = "Trizeps", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Trizepsdrücken Maschine", muscleGroup = "Trizeps", equipment = "Maschine", defaultUnit = "lbs", defaultWeightStep = 5.0f),
+            ExerciseCatalogEntity(name = "Trizeps-Dips", muscleGroup = "Trizeps", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "French Press / Skullcrushers SZ", muscleGroup = "Trizeps", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Einarmige Trizeps-Pushdowns Kabel", muscleGroup = "Trizeps", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Overhead Trizeps KH beidarmig", muscleGroup = "Trizeps", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "Bankdrücken eng (Close Grip)", muscleGroup = "Trizeps", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Kickbacks Kabelzug", muscleGroup = "Trizeps", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+
+            // 16. Unterarm & Griffkraft (10 Übungen)
+            ExerciseCatalogEntity(name = "Unterarm-Curls (Handgelenkbeugen KH)", muscleGroup = "Unterarm & Griffkraft", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Reverse Unterarm-Curls (Handgelenkstrecken)", muscleGroup = "Unterarm & Griffkraft", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 1.0f),
+            ExerciseCatalogEntity(name = "Kabel-Unterarmcurls", muscleGroup = "Unterarm & Griffkraft", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Griffkraft Dead Hang (Stange halten)", muscleGroup = "Unterarm & Griffkraft", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Reverse Curls SZ / Kabel", muscleGroup = "Unterarm & Griffkraft", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Langhantel-Unterarmcurls sitzend", muscleGroup = "Unterarm & Griffkraft", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "Reverse Langhantel-Curls", muscleGroup = "Unterarm & Griffkraft", equipment = "Langhantel", defaultUnit = "kg", defaultWeightStep = 2.0f),
+            ExerciseCatalogEntity(name = "Farmer's Walk / Griffkraft-Gehen", muscleGroup = "Unterarm & Griffkraft", equipment = "Kurzhantel", defaultUnit = "kg", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Kabel-Reverse-Unterarmcurls", muscleGroup = "Unterarm & Griffkraft", equipment = "Kabelzug", defaultUnit = "lbs", defaultWeightStep = 2.5f),
+            ExerciseCatalogEntity(name = "Einarmiger Dead Hang / Griff-Hold", muscleGroup = "Unterarm & Griffkraft", equipment = "Körpergewicht", defaultUnit = "kg", defaultWeightStep = 2.0f)
         )
+
+        return rawList.map {
+            it.copy(
+                instructions = defaultInstructionsFor(it.name, it.muscleGroup),
+                visualType = visualTypeForExercise(it.name, it.muscleGroup)
+            )
+        }
     }
 
     fun defaultWorkoutTemplates(): List<WorkoutTemplateEntity> {
@@ -222,7 +332,6 @@ object SeedData {
             )
         }
 
-        // 1. UPPER / LOWER / GANZKÖRPER
         add("UL_GK", "1", "Tag 1 – Upper", "Schrägbankdrücken Kurzhantel", "Obere Brust", "kg", 2.0f, 2, 6, 9, 1)
         add("UL_GK", "1", "Tag 1 – Upper", "Latzug Enger Griff Kabelzug", "Latissimus", "lbs", 5.0f, 2, 6, 9, 2)
         add("UL_GK", "1", "Tag 1 – Upper", "Sitzendes Rudern V-Griff Kabelzug", "Oberer Rücken", "lbs", 5.0f, 2, 6, 10, 3)
@@ -247,7 +356,6 @@ object SeedData {
         add("UL_GK", "3", "Tag 3 – Ganzkörper", "Overhead Trizeps Extensions Kabel", "Trizeps", "lbs", 2.5f, 2, 8, 12, 6)
         add("UL_GK", "3", "Tag 3 – Ganzkörper", "African Curl", "Bizeps", "kg", 1.0f, 2, 7, 10, 7)
 
-        // 2. PUSH / PULL / LEGS
         add("PPL", "1", "Tag 1 – Push", "Schrägbankdrücken Kurzhantel", "Obere Brust", "kg", 2.0f, 2, 6, 9, 1)
         add("PPL", "1", "Tag 1 – Push", "Brustpresse Maschine", "Brust", "lbs", 5.0f, 2, 6, 10, 2)
         add("PPL", "1", "Tag 1 – Push", "Schulterdrücken sitzend Kurzhantel", "Vordere Schulter", "kg", 2.0f, 2, 6, 9, 3)
@@ -271,7 +379,6 @@ object SeedData {
         add("PPL", "3", "Tag 3 – Legs", "Hüftabduktion Maschine", "Abduktoren", "lbs", 5.0f, 2, 8, 12, 6)
         add("PPL", "3", "Tag 3 – Legs", "Wadenheben stehend Kurzhantel", "Waden", "kg", 2.0f, 2, 8, 12, 7)
 
-        // 3. PUSH / PULL / GANZKÖRPER
         add("PP_GK", "1", "Tag 1 – Push", "Schrägbankdrücken Kurzhantel", "Obere Brust", "kg", 2.0f, 2, 6, 9, 1)
         add("PP_GK", "1", "Tag 1 – Push", "Cable Flys (Mitte)", "Brust", "lbs", 2.5f, 2, 8, 12, 2)
         add("PP_GK", "1", "Tag 1 – Push", "Schulterdrücken sitzend Kurzhantel", "Vordere Schulter", "kg", 2.0f, 2, 6, 9, 3)
@@ -294,7 +401,6 @@ object SeedData {
         add("PP_GK", "3", "Tag 3 – Ganzkörper", "Hüftadduktion Maschine", "Adduktoren", "lbs", 5.0f, 2, 8, 12, 5)
         add("PP_GK", "3", "Tag 3 – Ganzkörper", "Wadenheben stehend Kurzhantel", "Waden", "kg", 2.0f, 2, 8, 12, 6)
 
-        // 4. GANZKÖRPER 3X
         add("GK_3X", "1", "Tag 1 – GK A", "Sumo-Kniebeuge Langhantel", "Quads", "kg", 2.5f, 2, 6, 9, 1)
         add("GK_3X", "1", "Tag 1 – GK A", "Latzug Enger Griff Kabelzug", "Latissimus", "lbs", 5.0f, 2, 6, 9, 2)
         add("GK_3X", "1", "Tag 1 – GK A", "Schulterdrücken sitzend Kurzhantel", "Vordere Schulter", "kg", 2.0f, 2, 6, 9, 3)
@@ -331,19 +437,8 @@ object SeedData {
             protein = 62f,
             carbs = 54f,
             fat = 24f,
-            ingredientsText = listOf(
-                "220 g mageres Rinderfaschiertes (7% Fett)",
-                "220 g Süßkartoffelwürfel",
-                "80 g Eisbergsalat & Essiggurkerl",
-                "35 g Feta light",
-                "100 g Skyr + 1 TL Senf + Paprikapulver + 10 g Kürbiskerne"
-            ).joinToString("\n"),
-            stepsText = listOf(
-                "Süßkartoffelwürfel mit Salz & Paprika bei 200 °C Umluft 20 Min. knusprig backen.",
-                "Faschiertes krümelig anbraten und kräftig würzen.",
-                "Skyr mit Senf, Gurkerlwasser & Gewürzen zur Big-Mac-Sauce verrühren.",
-                "In einer Bowl schichten und mit Feta & Kürbiskernen toppen."
-            ).joinToString("\n")
+            ingredientsText = "220 g mageres Rinderfaschiertes (7% Fett)\n220 g Süßkartoffelwürfel\n80 g Eisbergsalat & Essiggurkerl\n35 g Feta light\n100 g Skyr + 1 TL Senf + Paprikapulver + 10 g Kürbiskerne",
+            stepsText = "Süßkartoffelwürfel bei 200 °C Umluft 20 Min. backen.\nFaschiertes anbraten und würzen.\nSauce anrühren und alles in einer Bowl anrichten."
         ),
         RecipeEntity(
             title = "High-Protein Shakshuka mit Feta & Skyr",
@@ -353,18 +448,8 @@ object SeedData {
             protein = 44f,
             carbs = 32f,
             fat = 24f,
-            ingredientsText = listOf(
-                "3 Eier (Größe L) + 100 ml Eiklar",
-                "250 g gehackte Tomaten (Dose)",
-                "1 rote Paprika & 1 kleine Zwiebel",
-                "40 g Feta light & 80 g Skyr"
-            ).joinToString("\n"),
-            stepsText = listOf(
-                "Zwiebel und Paprika kurz anschwitzen.",
-                "Tomaten und Gewürze zugeben, 6 Min. einköcheln.",
-                "Mulden formen, Eier + Eiklar hineingeben, mit Deckel 6 Min. stocken lassen.",
-                "Mit Feta und Skyr toppen."
-            ).joinToString("\n")
+            ingredientsText = "3 Eier (Größe L) + 100 ml Eiklar\n250 g gehackte Tomaten (Dose)\n1 rote Paprika & 1 kleine Zwiebel\n40 g Feta light & 80 g Skyr",
+            stepsText = "Gemüse und Tomaten einköcheln.\nEier + Eiklar stocken lassen.\nMit Feta und Skyr toppen."
         ),
         RecipeEntity(
             title = "Thermomix Creamy Chicken & Basmati Bowl",
@@ -374,17 +459,8 @@ object SeedData {
             protein = 64f,
             carbs = 72f,
             fat = 11f,
-            ingredientsText = listOf(
-                "230 g Hühnerbrustfilet",
-                "90 g Basmatireis (trocken)",
-                "120 g Brokkoliröschen",
-                "80 g Frischkäse light (0,2%–5%)"
-            ).joinToString("\n"),
-            stepsText = listOf(
-                "Reis im Gareinsatz und Brokkoli im Varoma 18 Min. garen.",
-                "Hühnerbrust anbraten, mit Brühe & Frischkäse cremig einkochen.",
-                "Zusammen anrichten."
-            ).joinToString("\n")
+            ingredientsText = "230 g Hühnerbrustfilet\n90 g Basmatireis (trocken)\n120 g Brokkoliröschen\n80 g Frischkäse light",
+            stepsText = "Reis und Brokkoli garen.\nHühnerbrust anbraten und cremig einkochen.\nAnrichten."
         ),
         RecipeEntity(
             title = "Post-Workout Protein Rice Pudding",
@@ -394,16 +470,8 @@ object SeedData {
             protein = 46f,
             carbs = 68f,
             fat = 5f,
-            ingredientsText = listOf(
-                "75 g Instant-Reispudding",
-                "40 g Whey Isolat (Vanille oder Zimt)",
-                "150 g Skyr natur",
-                "100 g Beeren & Zimt"
-            ).joinToString("\n"),
-            stepsText = listOf(
-                "Reispudding mit 300 ml kochendem Wasser anrühren und 2 Min. quellen lassen.",
-                "Whey Isolat und Skyr glatt unterrühren, mit Beeren toppen."
-            ).joinToString("\n")
+            ingredientsText = "75 g Instant-Reispudding\n40 g Whey Isolat\n150 g Skyr natur\n100 g Beeren & Zimt",
+            stepsText = "Reispudding quellen lassen.\nWhey und Skyr unterrühren und mit Beeren toppen."
         ),
         RecipeEntity(
             title = "Puten-Süßkartoffel-Pfanne mit Spiegelei",
@@ -413,16 +481,8 @@ object SeedData {
             protein = 58f,
             carbs = 52f,
             fat = 18f,
-            ingredientsText = listOf(
-                "200 g Putenschnitzel",
-                "200 g Süßkartoffelwürfel",
-                "2 Spiegeleier",
-                "1 Handvoll Babyspinat & Cocktailtomaten"
-            ).joinToString("\n"),
-            stepsText = listOf(
-                "Putenstreifen und Süßkartoffelwürfel goldbraun braten.",
-                "Spinat und Tomaten kurz mitschwenken, mit 2 Spiegeleiern servieren."
-            ).joinToString("\n")
+            ingredientsText = "200 g Putenschnitzel\n200 g Süßkartoffelwürfel\n2 Spiegeleier\n1 Handvoll Babyspinat",
+            stepsText = "Pute und Süßkartoffel anbraten.\nSpinat mitschwenken und mit Spiegeleiern servieren."
         ),
         RecipeEntity(
             title = "Overnight Skyr Cheesecake Bowl",
@@ -432,39 +492,19 @@ object SeedData {
             protein = 52f,
             carbs = 44f,
             fat = 7f,
-            ingredientsText = listOf(
-                "300 g Skyr natur",
-                "25 g Whey Isolat",
-                "40 g Haferflocken",
-                "80 g Himbeeren"
-            ).joinToString("\n"),
-            stepsText = listOf(
-                "Skyr, Whey und Haferflocken glatt rühren.",
-                "Über Nacht kalt stellen und mit Himbeeren toppen."
-            ).joinToString("\n")
+            ingredientsText = "300 g Skyr natur\n25 g Whey Isolat\n40 g Haferflocken\n80 g Himbeeren",
+            stepsText = "Skyr, Whey und Haferflocken verrühren.\nKalt stellen und mit Himbeeren toppen."
         )
     )
 
     fun defaultSavedFoods(): List<SavedFoodEntity> = listOf(
         SavedFoodEntity(name = "Skyr Natur (0,2% Fett)", brand = "Milbona / Spar", kcalPer100g = 62f, proteinPer100g = 11.0f, carbsPer100g = 4.0f, fatPer100g = 0.2f, defaultPortionGrams = 250f, isPinned = true),
         SavedFoodEntity(name = "Rühl24 Whey Isolat 90", brand = "Rühl24", kcalPer100g = 368f, proteinPer100g = 88.0f, carbsPer100g = 1.5f, fatPer100g = 1.0f, defaultPortionGrams = 35f, isPinned = true),
-        SavedFoodEntity(name = "Rinderfaschiertes mager (7% Fett)", brand = "Metzger / Supermarkt", kcalPer100g = 152f, proteinPer100g = 21.0f, carbsPer100g = 0f, fatPer100g = 7.0f, defaultPortionGrams = 220f, isPinned = false),
-        SavedFoodEntity(name = "Süßkartoffel (roh)", brand = "Frisch", kcalPer100g = 86f, proteinPer100g = 1.6f, carbsPer100g = 20.1f, fatPer100g = 0.1f, defaultPortionGrams = 220f, isPinned = false),
-        SavedFoodEntity(name = "Feta Light (9% Fett)", brand = "Salakis", kcalPer100g = 165f, proteinPer100g = 19.0f, carbsPer100g = 0.8f, fatPer100g = 9.0f, defaultPortionGrams = 40f, isPinned = false),
         SavedFoodEntity(name = "Haferflocken zart", brand = "Standard", kcalPer100g = 372f, proteinPer100g = 13.5f, carbsPer100g = 58.7f, fatPer100g = 7.0f, defaultPortionGrams = 80f, isPinned = true),
         SavedFoodEntity(name = "Protein-Müsli Knusper", brand = "Eigenes / Scan", kcalPer100g = 385f, proteinPer100g = 24.0f, carbsPer100g = 48.0f, fatPer100g = 9.5f, defaultPortionGrams = 80f, isPinned = true)
     )
 
     fun defaultComboMeals(): List<ComboMealEntity> = listOf(
-        ComboMealEntity(
-            name = "Beef & Burger Slop Bowl",
-            ingredientsSummary = "220g Rind 7%, 220g Süßkartoffel, 100g Skyr-Sauce, 35g Feta, Salat & Kürbiskerne",
-            totalGrams = 665f,
-            calories = 695,
-            protein = 62f,
-            carbs = 54f,
-            fat = 24f
-        ),
         ComboMealEntity(
             name = "Post-Workout Rice Pudding + Whey",
             ingredientsSummary = "75g Rice Pudding, 40g Whey Isolat, 150g Skyr, 100g Beeren",
