@@ -34,6 +34,7 @@ import com.apexfit.app.health.HealthSummary
 import java.io.File
 import java.io.FileOutputStream
 import java.time.LocalDate
+import kotlin.math.abs
 
 private data class ProgressPhotoEntry(val file: File, val dateLabel: String)
 
@@ -78,21 +79,15 @@ fun CoachCalculatorScreen(
         mutableFloatStateOf(healthSummary.bodyFatPercent ?: prefs.getFloat("current_kfa", if (profile.isMale) 16f else 24f))
     }
 
-    var weightStr by remember(profile, healthSummary.latestWeightKg) {
-        mutableStateOf((healthSummary.latestWeightKg ?: profile.weightKg).toString())
-    }
-    var heightStr by remember(profile) { mutableStateOf(profile.heightCm.toString()) }
-    var ageStr by remember(profile) { mutableStateOf(profile.age.toString()) }
-    var isMale by remember(profile) { mutableStateOf(profile.isMale) }
     var activity by remember(profile) { mutableFloatStateOf(profile.activityMultiplier) }
     var phase by remember(profile) { mutableStateOf(profile.goalPhase) }
     var waterStr by remember(profile) { mutableStateOf(profile.waterGoalMl.toString()) }
 
     val activeWeightKg = healthSummary.latestWeightKg ?: weightLogs.firstOrNull()?.weightKg ?: profile.weightKg
-    val activeHeightCm = heightStr.toIntOrNull() ?: profile.heightCm
+    val activeHeightCm = profile.heightCm
 
     val kfaCameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp: Bitmap? ->
-        if (bmp != null) vm.estimateBodyFatFromPhoto(bmp, isMale, activeWeightKg, activeHeightCm)
+        if (bmp != null) vm.estimateBodyFatFromPhoto(bmp, profile.isMale, activeWeightKg, activeHeightCm)
     }
 
     val progressPhotoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp: Bitmap? ->
@@ -102,12 +97,12 @@ fun CoachCalculatorScreen(
         }
     }
 
-    val calc = remember(weightStr, heightStr, ageStr, isMale, activity, phase, healthSummary.leanBodyMassKg, healthSummary.bodyFatPercent, currentKfa) {
+    val calc = remember(activeWeightKg, profile.heightCm, profile.age, profile.isMale, activity, phase, healthSummary.leanBodyMassKg, healthSummary.bodyFatPercent, currentKfa) {
         NutritionCalculator.calculate(
-            weightKg = weightStr.replace(",", ".").toFloatOrNull() ?: activeWeightKg,
-            heightCm = heightStr.toIntOrNull() ?: profile.heightCm,
-            age = ageStr.toIntOrNull() ?: profile.age,
-            isMale = isMale,
+            weightKg = activeWeightKg,
+            heightCm = profile.heightCm,
+            age = profile.age,
+            isMale = profile.isMale,
             activityMultiplier = activity,
             goalPhase = phase,
             leanBodyMassKg = healthSummary.leanBodyMassKg,
@@ -156,7 +151,7 @@ fun CoachCalculatorScreen(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Körperdaten (Health Connect)", style = MaterialTheme.typography.titleMedium, color = AccentGreen)
-                            Text("Aktualisiert sich automatisch beim Öffnen", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                            Text("Automatisch von Fitdays synchronisiert", style = MaterialTheme.typography.bodySmall, color = MutedText)
                         }
                         FilledTonalButton(onClick = { kfaCameraLauncher.launch(null) }) {
                             Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -241,37 +236,53 @@ fun CoachCalculatorScreen(
             }
         }
 
+        // Automatische Katch-McArdle Kalorien-Karte (ohne manuelle Gewicht-/Geschlecht-/Alter-Felder!)
         item {
+            val activityPresets = listOf(
+                1.35f to "Sitzend",
+                1.50f to "Normal + Gym",
+                1.65f to "Aktiv",
+                1.80f to "Sehr aktiv"
+            )
+            val activePreset = activityPresets.minByOrNull { abs(it.first - activity) }?.first ?: 1.50f
+
             McCard {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Kalorienziel & Berechnung", style = MaterialTheme.typography.titleMedium)
                         Text(calc.formulaUsed, style = MaterialTheme.typography.labelSmall, color = AccentGreen)
                     }
                     Text(
-                        "Formel: ${calc.formulaUsed}. Grundumsatz (${calc.bmr} kcal) × Aktivität (${"%.2f".format(activity)}) = ${calc.tdee} kcal. Mit deiner Phase ergibt das ${calc.targetCalories} kcal. Proteine: 2,0 g/kg, Fette: 0,8 g/kg, Rest Kohlenhydrate.",
+                        "Automatisch aus Health Connect (${"%.1f".format(activeWeightKg)} kg): Grundumsatz ${calc.bmr} kcal × Aktivität ${"%.2f".format(activity)} = ${calc.tdee} kcal. Proteine 2,0 g/kg, Fette 0,8 g/kg, Rest Kohlenhydrate.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MutedText
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = weightStr, onValueChange = { weightStr = it }, label = { Text("Gewicht (kg)") }, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = heightStr, onValueChange = { heightStr = it }, label = { Text("Größe (cm)") }, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = ageStr, onValueChange = { ageStr = it }, label = { Text("Alter") }, modifier = Modifier.weight(0.8f))
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = isMale, onClick = { isMale = true }, label = { Text("Männlich") })
-                        FilterChip(selected = !isMale, onClick = { isMale = false }, label = { Text("Weiblich") })
-                    }
-
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("ADAPTIVE" to "Adaptiv", "LEAN_BULK" to "Aufbau", "MAINTAIN" to "Halten", "CUT" to "Cut").forEach { (k, label) ->
-                            FilterChip(selected = phase == k, onClick = { phase = k }, label = { Text(label, maxLines = 1) }, modifier = Modifier.weight(1f))
+                    Text("PHASE", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = phase == "ADAPTIVE", onClick = { phase = "ADAPTIVE" }, label = { Text("Adaptiv") }, modifier = Modifier.weight(1f))
+                            FilterChip(selected = phase == "LEAN_BULK", onClick = { phase = "LEAN_BULK" }, label = { Text("Aufbau") }, modifier = Modifier.weight(1f))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = phase == "MAINTAIN", onClick = { phase = "MAINTAIN" }, label = { Text("Halten") }, modifier = Modifier.weight(1f))
+                            FilterChip(selected = phase == "CUT", onClick = { phase = "CUT" }, label = { Text("Cut") }, modifier = Modifier.weight(1f))
                         }
                     }
 
-                    OutlinedTextField(value = waterStr, onValueChange = { waterStr = it }, label = { Text("Wasserziel (ml)") }, modifier = Modifier.fillMaxWidth())
+                    Text("ALLTAGSAKTIVITÄT", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = activePreset == 1.35f, onClick = { activity = 1.35f }, label = { Text("Sitzend (1,35)") }, modifier = Modifier.weight(1f))
+                            FilterChip(selected = activePreset == 1.50f, onClick = { activity = 1.50f }, label = { Text("Normal (1,50)") }, modifier = Modifier.weight(1f))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = activePreset == 1.65f, onClick = { activity = 1.65f }, label = { Text("Aktiv (1,65)") }, modifier = Modifier.weight(1f))
+                            FilterChip(selected = activePreset == 1.80f, onClick = { activity = 1.80f }, label = { Text("Sehr aktiv (1,80)") }, modifier = Modifier.weight(1f))
+                        }
+                    }
+
+                    OutlinedTextField(value = waterStr, onValueChange = { waterStr = it }, label = { Text("Wasserziel (ml)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
                     McSlot(modifier = Modifier.fillMaxWidth()) {
                         Text(
@@ -287,10 +298,7 @@ fun CoachCalculatorScreen(
                         onClick = {
                             vm.updateProfileGoals(
                                 profile.copy(
-                                    weightKg = weightStr.replace(",", ".").toFloatOrNull() ?: profile.weightKg,
-                                    heightCm = heightStr.toIntOrNull() ?: profile.heightCm,
-                                    age = ageStr.toIntOrNull() ?: profile.age,
-                                    isMale = isMale,
+                                    weightKg = activeWeightKg,
                                     activityMultiplier = activity,
                                     goalPhase = phase,
                                     targetCalories = calc.targetCalories,

@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ApexThemeState.init(this)
+        NutritionAiService.initApiKey(this)
 
         setContent {
             val palette = ApexThemeState.current
@@ -133,8 +135,8 @@ private fun SmoothAssistantBubble(
         if (animateTyping) {
             visibleCount = 1
             while (visibleCount < text.length) {
-                delay(18L)
-                visibleCount = (visibleCount + 3).coerceAtMost(text.length)
+                delay(14L)
+                visibleCount = (visibleCount + 4).coerceAtMost(text.length)
             }
         } else visibleCount = text.length
     }
@@ -166,14 +168,31 @@ private fun MiniGeminiDialog(
     onApplySplitProposal: (LocalSplitProposal) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     var inputText by remember { mutableStateOf("") }
     var isThinking by remember { mutableStateOf(false) }
+    var hasLiveKey by remember { mutableStateOf(NutritionAiService.hasActiveApiKey()) }
+    var showKeyDialog by remember { mutableStateOf(false) }
 
     val messages = remember {
         mutableStateListOf(
-            MiniChatMessage("assistant", "Wir können deinen Split (UL/GK, PPL, PP/GK, 3x GK) und dein Satzvolumen besprechen oder direkt anpassen.")
+            MiniChatMessage(
+                role = "assistant",
+                fullText = if (NutritionAiService.hasActiveApiKey()) {
+                    "Hey! Schreib mir ganz normal – egal ob wir deinen Split umbauen, übers Training quatschen oder deine Makros checken."
+                } else {
+                    "Hey! Aktuell fehlt noch dein Gemini API-Key. Tippe oben rechts auf das Schlüssel-Symbol, füge deinen kostenlosen Key von aistudio.google.com/apikey ein und wir können ganz normal live chatten."
+                }
+            )
         )
+    }
+
+    LaunchedEffect(messages.size, isThinking) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
     }
 
     val contextSummary = remember(profile, todayKcal, todayProteinG, todayCaffeineMg, healthSummary) {
@@ -187,7 +206,7 @@ private fun MiniGeminiDialog(
         inputText = ""
         isThinking = true
         val proposal = detectLocalSplitProposal(q)
-        val wantsDirect = q.lowercase().contains("wechsel") || q.lowercase().contains("änder") || q.lowercase().contains("mehr ") || q.lowercase().contains("weniger ")
+        val wantsDirect = q.lowercase().contains("wechsel") || q.lowercase().contains("änder") || q.lowercase().contains("stell")
         val history = messages.dropLast(1).map { it.role to it.fullText }
         scope.launch {
             val replyText = NutritionAiService.askFitnessCoachAssistant(q, contextSummary, history)
@@ -197,20 +216,97 @@ private fun MiniGeminiDialog(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    if (showKeyDialog) {
+        var keyDraft by remember { mutableStateOf(NutritionAiService.effectiveApiKey()) }
+        AlertDialog(
+            onDismissRequest = { showKeyDialog = false },
+            containerColor = CardBg,
+            shape = RoundedCornerShape(22.dp),
+            title = { Text("Gemini API-Key", color = AccentGreen) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Hol dir deinen kostenlosen Schlüssel auf aistudio.google.com/apikey und füge ihn hier ein. Danach funktionieren Live-Chat, Foto-Mahlzeiten und Foto-KFA direkt.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedText
+                    )
+                    OutlinedTextField(
+                        value = keyDraft,
+                        onValueChange = { keyDraft = it },
+                        label = { Text("AIza...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    NutritionAiService.saveUserApiKey(context, keyDraft)
+                    hasLiveKey = NutritionAiService.hasActiveApiKey()
+                    showKeyDialog = false
+                }) { Text("Speichern") }
+            },
+            dismissButton = { TextButton(onClick = { showKeyDialog = false }) { Text("Abbrechen") } }
+        )
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
         Surface(
-            modifier = Modifier.fillMaxSize().imePadding().padding(10.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             shape = RoundedCornerShape(22.dp),
             color = DarkBg,
             border = BorderStroke(1.dp, CardBorder.copy(alpha = 0.5f))
         ) {
-            Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("MINI-GEMINI", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = AccentGreen, style = MaterialTheme.typography.titleSmall)
-                    IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = "Schließen", tint = OnBgColor) }
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("MINI-GEMINI", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = AccentGreen, style = MaterialTheme.typography.titleSmall)
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (hasLiveKey) AccentGreen.copy(alpha = 0.16f) else AccentAmber.copy(alpha = 0.16f),
+                            modifier = Modifier.clickable { showKeyDialog = true }
+                        ) {
+                            Text(
+                                text = if (hasLiveKey) "Live KI" else "Key fehlt",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (hasLiveKey) AccentGreen else AccentAmber,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { showKeyDialog = true }) {
+                            Icon(Icons.Default.Key, contentDescription = "API-Key", tint = AccentBlue)
+                        }
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Default.Close, contentDescription = "Schließen", tint = OnBgColor)
+                        }
+                    }
                 }
+
                 HorizontalDivider(color = CardBorder.copy(alpha = 0.35f))
-                LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     items(messages) { msg ->
                         if (msg.role == "user") {
                             Surface(shape = RoundedCornerShape(16.dp), color = SurfaceAlt, modifier = Modifier.fillMaxWidth()) {
@@ -223,19 +319,31 @@ private fun MiniGeminiDialog(
                             SmoothAssistantBubble(msg.fullText, msg.animateTyping, msg.splitAction, onApplySplitProposal)
                         }
                     }
-                    if (isThinking) item { Text("Überlegt...", style = MaterialTheme.typography.bodySmall, color = MutedText) }
+                    if (isThinking) item { Text("Schreibt...", style = MaterialTheme.typography.bodySmall, color = MutedText, modifier = Modifier.padding(4.dp)) }
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedTextField(
                         value = inputText,
                         onValueChange = { inputText = it },
-                        label = { Text("Split besprechen...") },
+                        placeholder = { Text("Schreib mir einfach...") },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { sendQuestion(inputText) }),
                         modifier = Modifier.weight(1f)
                     )
-                    FilledIconButton(onClick = { sendQuestion(inputText) }, enabled = inputText.isNotBlank() && !isThinking) {
+                    FilledIconButton(
+                        onClick = { sendQuestion(inputText) },
+                        enabled = inputText.isNotBlank() && !isThinking,
+                        modifier = Modifier.size(48.dp)
+                    ) {
                         Icon(Icons.Default.Send, contentDescription = "Senden")
                     }
                 }
@@ -252,7 +360,6 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
     val onboardingPrefs = remember { context.getSharedPreferences("apex_first_start_v40", Context.MODE_PRIVATE) }
     var showFirstStartDialog by remember { mutableStateOf(!onboardingPrefs.getBoolean("perms_asked", false)) }
 
-    // Synchronisiert Fitdays/Health Connect automatisch jedes Mal beim Öffnen oder Zurückkehren in die App
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -397,7 +504,7 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                 TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("APEX FIT 4.3", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen)
+                            Text("APEX FIT 4.4", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen)
                             Spacer(Modifier.width(8.dp))
                             AssistChip(
                                 onClick = {

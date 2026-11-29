@@ -1,5 +1,6 @@
 package com.apexfit.app.network
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.util.Base64
 import com.apexfit.app.BuildConfig
@@ -54,10 +55,69 @@ data class ImportedRecipeResult(
 )
 
 object NutritionAiService {
+    private const val PREFS_AI = "apex_ai_key_prefs"
+    private const val KEY_USER_GEMINI = "user_gemini_api_key"
+
+    @Volatile
+    private var savedUserApiKey: String = ""
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(35, TimeUnit.SECONDS)
         .build()
+
+    fun initApiKey(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_AI, Context.MODE_PRIVATE)
+        savedUserApiKey = prefs.getString(KEY_USER_GEMINI, "")?.trim().orEmpty()
+    }
+
+    fun saveUserApiKey(context: Context, key: String) {
+        val clean = key.trim()
+        savedUserApiKey = clean
+        context.getSharedPreferences(PREFS_AI, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_USER_GEMINI, clean)
+            .apply()
+    }
+
+    fun effectiveApiKey(): String {
+        if (savedUserApiKey.isNotBlank()) return savedUserApiKey
+        return BuildConfig.GEMINI_API_KEY.trim()
+    }
+
+    fun hasActiveApiKey(): Boolean = effectiveApiKey().isNotBlank()
+
+    private fun callGeminiGenerateContent(apiKey: String, payloadJson: String): Pair<Boolean, String> {
+        val models = listOf("gemini-2.5-flash", "gemini-2.0-flash")
+        var lastError = ""
+        for (model in models) {
+            try {
+                val req = Request.Builder()
+                    .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey")
+                    .post(payloadJson.toRequestBody("application/json".toMediaType()))
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (resp.isSuccessful && raw.isNotBlank()) {
+                        val root = JSONObject(raw)
+                        val text = root.optJSONArray("candidates")
+                            ?.optJSONObject(0)
+                            ?.optJSONObject("content")
+                            ?.optJSONArray("parts")
+                            ?.optJSONObject(0)
+                            ?.optString("text")
+                            ?.trim()
+                        if (!text.isNullOrBlank()) return true to text
+                    } else {
+                        lastError = "HTTP ${resp.code}"
+                    }
+                }
+            } catch (e: Exception) {
+                lastError = e.localizedMessage ?: "Netzwerkfehler"
+            }
+        }
+        return false to lastError
+    }
 
     suspend fun askFitnessCoachAssistant(
         question: String,
@@ -65,77 +125,60 @@ object NutritionAiService {
         chatHistory: List<Pair<String, String>>
     ): String = withContext(Dispatchers.IO) {
         val cleanQ = question.trim()
-        if (cleanQ.isBlank()) return@withContext "Frag mich gerne zu deinem Split, Satzvolumen, Kalorienziel oder Koffein."
+        if (cleanQ.isBlank()) return@withContext "Schreib mir einfach, worüber du reden willst."
 
-        val apiKey = BuildConfig.GEMINI_API_KEY
+        val apiKey = effectiveApiKey()
         if (apiKey.isBlank()) {
-            return@withContext localFitnessAssistantReply(cleanQ, contextSummary)
+            return@withContext localOfflineReply(cleanQ)
         }
 
-        try {
-            val systemInstruction =
-                "Du bist APEX MINI-GEMINI, ein ruhiger, direkter Fitness-Coach in einer Android-App auf Deutsch. " +
-                "Verfügbare Splits: UL_GK (Upper/Lower/GK), PPL (Push/Pull/Legs), PP_GK (Push/Pull/GK), GK_3X (3x Ganzkörper). " +
-                "Antworte klar, konkret und ohne Floskeln.\n\nKONTEXT:\n$contextSummary"
+        val systemInstruction =
+            "Du bist Mini-Gemini in der Fitness-App APEX FIT. " +
+            "Schreibe locker, natürlich, direkt und auf Deutsch – wie ein smarter Trainingspartner und Coach. " +
+            "Du kannst ganz normal über alles schreiben (Smalltalk, Fragen, Ernährung, Training, Split-Wechsel, Regeneration, Motivation). " +
+            "Wenn der Nutzer nach seinem Split oder Satzvolumen fragt, berücksichtige die verfügbaren Splits in der App: " +
+            "UL_GK (Upper/Lower/GK), PPL (Push/Pull/Legs), PP_GK (Push/Pull/GK), GK_3X (3x Ganzkörper). " +
+            "Halte Antworten angenehm lesbar und nicht unnötig lang.\n\nAKTUELLER STAND DES NUTZERS:\n$contextSummary"
 
-            val contentsArr = JSONArray()
-            chatHistory.takeLast(6).forEach { (role, text) ->
-                val geminiRole = if (role == "user") "user" else "model"
-                contentsArr.put(JSONObject().apply {
-                    put("role", geminiRole)
-                    put("parts", JSONArray().put(JSONObject().put("text", text)))
-                })
-            }
+        val contentsArr = JSONArray()
+        chatHistory.takeLast(10).forEach { (role, text) ->
+            val geminiRole = if (role == "user") "user" else "model"
             contentsArr.put(JSONObject().apply {
-                put("role", "user")
-                put("parts", JSONArray().put(JSONObject().put("text", cleanQ)))
+                put("role", geminiRole)
+                put("parts", JSONArray().put(JSONObject().put("text", text)))
             })
-
-            val payload = JSONObject().apply {
-                put("system_instruction", JSONObject().apply {
-                    put("parts", JSONArray().put(JSONObject().put("text", systemInstruction)))
-                })
-                put("contents", contentsArr)
-            }
-
-            val req = Request.Builder()
-                .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey")
-                .post(payload.toString().toRequestBody("application/json".toMediaType()))
-                .build()
-
-            client.newCall(req).execute().use { resp ->
-                val raw = resp.body?.string() ?: throw IllegalStateException("Leere Antwort")
-                if (!resp.isSuccessful) return@withContext localFitnessAssistantReply(cleanQ, contextSummary)
-                val root = JSONObject(raw)
-                val reply = root.optJSONArray("candidates")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("content")
-                    ?.optJSONArray("parts")
-                    ?.optJSONObject(0)
-                    ?.optString("text")
-                    ?.trim()
-
-                if (!reply.isNullOrBlank()) reply else localFitnessAssistantReply(cleanQ, contextSummary)
-            }
-        } catch (e: Exception) {
-            localFitnessAssistantReply(cleanQ, contextSummary)
         }
+        contentsArr.put(JSONObject().apply {
+            put("role", "user")
+            put("parts", JSONArray().put(JSONObject().put("text", cleanQ)))
+        })
+
+        val payload = JSONObject().apply {
+            put("system_instruction", JSONObject().apply {
+                put("parts", JSONArray().put(JSONObject().put("text", systemInstruction)))
+            })
+            put("contents", contentsArr)
+        }
+
+        val (ok, result) = callGeminiGenerateContent(apiKey, payload.toString())
+        if (ok) result
+        else "Die Live-KI konnte gerade nicht erreicht werden ($result). Prüfe kurz deine Internetverbindung oder tippe oben auf das Schlüssel-Symbol, um deinen Gemini API-Key zu kontrollieren."
     }
 
-    private fun localFitnessAssistantReply(question: String, contextSummary: String): String {
+    private fun localOfflineReply(question: String): String {
         val q = question.lowercase()
         return when {
             q.contains("koffein") || q.contains("monster") || q.contains("red bull") || q.contains("espresso") ->
-                "Koffein-Kompass: Monster Ultra hat 150 mg, Red Bull 80 mg, Espresso ca. 65 mg. Alles nach 12:00 Uhr wirkt abends länger nach."
-            q.contains("kalorien") || q.contains("kcal") || q.contains("protein") || q.contains("kohlenhydrate") || q.contains("fette") ->
-                "Dein Kalorienziel entsteht aus Grundumsatz × Aktivitätsfaktor plus Zielanpassung. Proteine liegen bei 2,0 g/kg, Fette bei 0,8 g/kg und der Rest geht in Kohlenhydrate."
+                "Monster Ultra liegt bei 150 mg Koffein, Red Bull bei 80 mg und ein Espresso bei ca. 65 mg. Nach 12:00 Uhr wirkt Koffein abends noch deutlich nach."
+            q.contains("kalorien") || q.contains("kcal") || q.contains("protein") || q.contains("makro") ->
+                "Dein Tagesziel wird automatisch über Katch-McArdle aus deiner Magermasse (Health Connect) berechnet: 2,0 g Proteine/kg, 0,8 g Fette/kg und der Rest in Kohlenhydrate."
             else ->
-                "Sag mir gerne, welchen Split du möchtest (UL/GK, PPL, PP/GK oder 3x GK) oder welche Muskelgruppen mehr Satzvolumen bekommen sollen.\n\n$contextSummary"
+                "Ich bin aktuell noch im Offline-Modus, weil noch kein Gemini API-Key hinterlegt ist. Tippe oben rechts auf das Schlüssel-Symbol und füge deinen kostenlosen Key von aistudio.google.com/apikey ein – danach können wir ganz normal und frei über alles schreiben."
         }
     }
 
     suspend fun analyzeMealPhoto(bitmap: Bitmap, userHint: String): PhotoMealEstimate = withContext(Dispatchers.IO) {
-        val apiKey = BuildConfig.GEMINI_API_KEY
+        val apiKey = effectiveApiKey()
         if (apiKey.isBlank()) {
             return@withContext estimateMealLocally(bitmap, userHint)
         }
@@ -165,44 +208,32 @@ object NutritionAiService {
                 }))
             }
 
-            val req = Request.Builder()
-                .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey")
-                .post(payload.toString().toRequestBody("application/json".toMediaType()))
-                .build()
+            val (ok, rawText) = callGeminiGenerateContent(apiKey, payload.toString())
+            if (!ok) return@withContext estimateMealLocally(bitmap, userHint)
 
-            client.newCall(req).execute().use { resp ->
-                val raw = resp.body?.string() ?: throw IllegalStateException("Leere Antwort")
-                val root = JSONObject(raw)
-                val text = root.optJSONArray("candidates")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("content")
-                    ?.optJSONArray("parts")
-                    ?.optJSONObject(0)
-                    ?.optString("text")
-                    ?.trim()
-                    ?.removePrefix("```json")
-                    ?.removePrefix("```")
-                    ?.removeSuffix("```")
-                    ?.trim() ?: "{}"
+            val cleaned = rawText
+                .removePrefix("```json")
+                .removePrefix("```")
+                .removeSuffix("```")
+                .trim()
 
-                val parsed = JSONObject(text)
-                val pVal = parsed.optDouble("protein", 45.0).toFloat()
-                val cVal = parsed.optDouble("carbs", 40.0).toFloat()
-                val fVal = parsed.optDouble("fat", 14.0).toFloat()
-                val kcalRaw = parsed.optInt("calories", 0)
-                val kcalVal = if (kcalRaw > 0) kcalRaw else (pVal * 4f + cVal * 4f + fVal * 9f).roundToInt()
+            val parsed = JSONObject(cleaned)
+            val pVal = parsed.optDouble("protein", 45.0).toFloat()
+            val cVal = parsed.optDouble("carbs", 40.0).toFloat()
+            val fVal = parsed.optDouble("fat", 14.0).toFloat()
+            val kcalRaw = parsed.optInt("calories", 0)
+            val kcalVal = if (kcalRaw > 0) kcalRaw else (pVal * 4f + cVal * 4f + fVal * 9f).roundToInt()
 
-                PhotoMealEstimate(
-                    mealName = parsed.optString("mealName").ifBlank { userHint.ifBlank { "Mahlzeit (AI-Schätzung)" } },
-                    estimatedGrams = parsed.optDouble("estimatedGrams", 420.0).toFloat(),
-                    calories = kcalVal,
-                    protein = pVal,
-                    carbs = cVal,
-                    fat = fVal,
-                    confidenceNote = "Mit AI erkannt: " + parsed.optString("confidenceNote", "Mengen & Durchschnittswerte automatisch berechnet"),
-                    detectedByAi = true
-                )
-            }
+            PhotoMealEstimate(
+                mealName = parsed.optString("mealName").ifBlank { userHint.ifBlank { "Mahlzeit (AI-Schätzung)" } },
+                estimatedGrams = parsed.optDouble("estimatedGrams", 420.0).toFloat(),
+                calories = kcalVal,
+                protein = pVal,
+                carbs = cVal,
+                fat = fVal,
+                confidenceNote = "Mit AI erkannt: " + parsed.optString("confidenceNote", "Mengen & Durchschnittswerte automatisch berechnet"),
+                detectedByAi = true
+            )
         } catch (e: Exception) {
             estimateMealLocally(bitmap, userHint)
         }
@@ -263,12 +294,12 @@ object NutritionAiService {
         weightKg: Float,
         heightCm: Int
     ): BodyFatPhotoEstimate = withContext(Dispatchers.IO) {
-        val apiKey = BuildConfig.GEMINI_API_KEY
+        val apiKey = effectiveApiKey()
         if (apiKey.isBlank()) {
             val fallback = if (isMale) 15.0f else 23.0f
             return@withContext BodyFatPhotoEstimate(
                 estimatedKfaPercent = fallback,
-                confidenceNote = "Mit AI geschätzt: Orientierungswert ($fallback%)."
+                confidenceNote = "Offline-Richtwert ($fallback%) – füge im AI-Chat oben deinen Gemini API-Key ein für echte Foto-Auswertung."
             )
         }
 
@@ -294,35 +325,26 @@ object NutritionAiService {
                 }))
             }
 
-            val req = Request.Builder()
-                .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey")
-                .post(payload.toString().toRequestBody("application/json".toMediaType()))
-                .build()
-
-            client.newCall(req).execute().use { resp ->
-                val raw = resp.body?.string() ?: throw IllegalStateException("Leere Antwort")
-                val root = JSONObject(raw)
-                val text = root.optJSONArray("candidates")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("content")
-                    ?.optJSONArray("parts")
-                    ?.optJSONObject(0)
-                    ?.optString("text")
-                    ?.trim()
-                    ?.removePrefix("```json")
-                    ?.removePrefix("```")
-                    ?.removeSuffix("```")
-                    ?.trim() ?: "{}"
-
-                val parsed = JSONObject(text)
-                val kfa = parsed.optDouble("estimatedKfaPercent", if (isMale) 15.0 else 23.0)
-                    .toFloat()
-                    .coerceIn(6f, 45f)
-                BodyFatPhotoEstimate(
-                    estimatedKfaPercent = kfa,
-                    confidenceNote = "Mit AI erkannt: " + parsed.optString("confidenceNote", "KFA-Schätzung aus Foto")
-                )
+            val (ok, rawText) = callGeminiGenerateContent(apiKey, payload.toString())
+            if (!ok) {
+                val fallback = if (isMale) 15.0f else 23.0f
+                return@withContext BodyFatPhotoEstimate(fallback, "Orientierungswert ($fallback%) gesetzt.")
             }
+
+            val cleaned = rawText
+                .removePrefix("```json")
+                .removePrefix("```")
+                .removeSuffix("```")
+                .trim()
+
+            val parsed = JSONObject(cleaned)
+            val kfa = parsed.optDouble("estimatedKfaPercent", if (isMale) 15.0 else 23.0)
+                .toFloat()
+                .coerceIn(6f, 45f)
+            BodyFatPhotoEstimate(
+                estimatedKfaPercent = kfa,
+                confidenceNote = "Mit AI erkannt: " + parsed.optString("confidenceNote", "KFA-Schätzung aus Foto")
+            )
         } catch (e: Exception) {
             val fallback = if (isMale) 15.0f else 23.0f
             BodyFatPhotoEstimate(
@@ -335,7 +357,7 @@ object NutritionAiService {
     suspend fun fetchProductByBarcode(barcode: String): ScannedProductResult? = withContext(Dispatchers.IO) {
         try {
             val url = "https://world.openfoodfacts.org/api/v2/product/$barcode.json"
-            val request = Request.Builder().url(url).header("User-Agent", "ApexFitAndroid/4.0").build()
+            val request = Request.Builder().url(url).header("User-Agent", "ApexFitAndroid/4.4").build()
 
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext null
@@ -372,7 +394,7 @@ object NutritionAiService {
         try {
             val encoded = URLEncoder.encode(trimmed, "UTF-8")
             val url = "https://world.openfoodfacts.org/cgi/search.pl?search_terms=$encoded&search_simple=1&action=process&json=1&page_size=12&fields=code,product_name,product_name_de,brands,nutriments"
-            val request = Request.Builder().url(url).header("User-Agent", "ApexFitAndroid/4.0").build()
+            val request = Request.Builder().url(url).header("User-Agent", "ApexFitAndroid/4.4").build()
 
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext emptyList()
