@@ -20,6 +20,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.apexfit.app.data.*
 import com.apexfit.app.domain.AiTrainingCoachEngine
+import com.apexfit.app.domain.AiTrainingCoachPlan
 import com.apexfit.app.domain.ProgressAnalytics
 import com.apexfit.app.domain.ProgressiveOverloadEngine
 import com.apexfit.app.domain.WarmupCalculator
@@ -177,22 +178,27 @@ fun TrainingOverloadScreen(
 
     if (showAiCoachDialog) {
         var focusPrompt by remember { mutableStateOf("Mehr Rücken, Schultern & Trizeps, weniger Quads") }
-        val plan = remember(splitTemplates, focusPrompt) { AiTrainingCoachEngine.analyzeSplit(splitTemplates, focusPrompt) }
+        val plan: AiTrainingCoachPlan = remember(splitTemplates, focusPrompt) {
+            AiTrainingCoachEngine.analyzeSplit(splitTemplates, focusPrompt)
+        }
         AlertDialog(
             onDismissRequest = { showAiCoachDialog = false },
             containerColor = CardBg,
             title = { Text("Trainings-KI", color = AccentGreen) },
             text = {
-                LazyColumn(modifier = Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    item {
-                        OutlinedTextField(value = focusPrompt, onValueChange = { focusPrompt = it }, label = { Text("Fokus-Muskelgruppen") }, modifier = Modifier.fillMaxWidth())
-                    }
-                    item {
-                        McSlot(modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(plan.summaryHeadline, fontWeight = FontWeight.Bold, color = AccentBlue, style = MaterialTheme.typography.labelLarge)
-                                Text(plan.analysisText, style = MaterialTheme.typography.bodySmall)
-                                plan.proposedChanges.forEach { chg -> Text(chg, style = MaterialTheme.typography.bodySmall) }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = focusPrompt,
+                        onValueChange = { focusPrompt = it },
+                        label = { Text("Fokus-Muskelgruppen") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    McSlot(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(plan.summaryHeadline, fontWeight = FontWeight.Bold, color = AccentBlue, style = MaterialTheme.typography.labelLarge)
+                            Text(plan.analysisText, style = MaterialTheme.typography.bodySmall)
+                            plan.proposedChanges.forEach { chg ->
+                                Text(chg, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -269,7 +275,6 @@ fun TrainingOverloadScreen(
         )
     }
 
-    // Übung tauschen: Jede Muskelgruppe frei wählbar (z. B. aus Trizeps eine Bizeps- oder Beinübung machen) + min. 10 Übungen/Muskel + 3D-Figur bei jeder Übung!
     swapTargetTemplate?.let { tmpl ->
         var chosenMuscle by remember(tmpl) { mutableStateOf(tmpl.muscleGroup) }
         var searchInSwap by remember { mutableStateOf("") }
@@ -281,37 +286,23 @@ fun TrainingOverloadScreen(
         AlertDialog(
             onDismissRequest = { swapTargetTemplate = null },
             containerColor = CardBg,
-            title = { Text("Übung tauschen (${candidates.size} zur Auswahl)") },
+            title = { Text("Übung tauschen (${candidates.size})") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Aktuell: ${tmpl.exerciseName} (${tmpl.muscleGroup}). Wähle einen beliebigen Muskel (z. B. Bizeps oder Beine):", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                    Text("Aktuell: ${tmpl.exerciseName} (${tmpl.muscleGroup}). Wähle einen beliebigen Muskel:", style = MaterialTheme.typography.bodySmall, color = MutedText)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(SeedData.allMuscleGroups) { m ->
-                            FilterChip(
-                                selected = chosenMuscle == m,
-                                onClick = { chosenMuscle = m },
-                                label = { Text(m, style = MaterialTheme.typography.labelSmall) }
-                            )
+                            FilterChip(selected = chosenMuscle == m, onClick = { chosenMuscle = m }, label = { Text(m, style = MaterialTheme.typography.labelSmall) })
                         }
                     }
-                    OutlinedTextField(
-                        value = searchInSwap,
-                        onValueChange = { searchInSwap = it },
-                        label = { Text("Übung filtern...") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    OutlinedTextField(value = searchInSwap, onValueChange = { searchInSwap = it }, label = { Text("Übung filtern...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     LazyColumn(modifier = Modifier.heightIn(max = 310.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(candidates, key = { it.id }) { alt ->
                             McSlot(modifier = Modifier.fillMaxWidth().clickable {
                                 vm.swapExerciseInTemplate(tmpl, alt)
                                 swapTargetTemplate = null
                             }) {
-                                Row(
-                                    Modifier.padding(8.dp).fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                                Row(Modifier.padding(8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     ExerciseVisualCanvas(
                                         visualType = alt.visualType.ifBlank { SeedData.visualTypeForMuscle(alt.muscleGroup) },
                                         muscleGroup = alt.muscleGroup,

@@ -125,6 +125,85 @@ object ProgressiveOverloadEngine {
     }
 }
 
+data class AiTrainingCoachPlan(
+    val summaryHeadline: String,
+    val analysisText: String,
+    val focusMuscles: List<String>,
+    val deprioritizedMuscles: List<String>,
+    val proposedChanges: List<String>
+)
+
+object AiTrainingCoachEngine {
+    private val backGroups = setOf("Latissimus", "Oberer Rücken", "Hintere Schulter")
+    private val quadGroups = setOf("Quads")
+    private val tricepsGroups = setOf("Trizeps")
+
+    fun analyzeSplit(
+        splitTemplates: List<WorkoutTemplateEntity>,
+        focusPrompt: String
+    ): AiTrainingCoachPlan {
+        val lower = focusPrompt.lowercase()
+        val wantsBack = lower.contains("rücken") || lower.contains("ruecken") || lower.contains("lat") || lower.contains("back") || lower.isBlank()
+        val wantsTriceps = lower.contains("trizeps") || lower.contains("triceps") || lower.contains("arm") || lower.isBlank()
+        val wantsForearms = lower.contains("unterarm") || lower.contains("griff") || lower.contains("grip")
+        val wantsBiceps = lower.contains("bizeps") || lower.contains("biceps")
+        val wantsShoulders = lower.contains("schulter") || lower.contains("seitheben") || lower.contains("delt")
+        val wantsChest = lower.contains("brust") || lower.contains("chest")
+        val cutQuads = lower.contains("weniger quad") || lower.contains("weniger bein") || lower.contains("quads") || lower.isBlank()
+
+        val focusGroups = buildSet {
+            if (wantsBack) addAll(backGroups)
+            if (wantsTriceps) addAll(tricepsGroups)
+            if (wantsForearms) add("Unterarm & Griffkraft")
+            if (wantsBiceps) add("Bizeps")
+            if (wantsShoulders) {
+                add("Seitliche Schulter")
+                add("Vordere Schulter")
+            }
+            if (wantsChest) {
+                add("Brust")
+                add("Obere Brust")
+            }
+        }
+
+        val deprioritizedGroups = buildSet {
+            if (cutQuads) addAll(quadGroups)
+            if (lower.contains("weniger brust") && !wantsChest) add("Brust")
+        }
+
+        val quadSets = splitTemplates.filter { it.muscleGroup in quadGroups }.sumOf { it.targetSets }
+        val backSets = splitTemplates.filter { it.muscleGroup in backGroups }.sumOf { it.targetSets }
+        val tricepsSets = splitTemplates.filter { it.muscleGroup in tricepsGroups }.sumOf { it.targetSets }
+
+        val changes = mutableListOf<String>()
+        for (tmpl in splitTemplates) {
+            when {
+                tmpl.muscleGroup in deprioritizedGroups && tmpl.targetSets > 1 -> {
+                    changes.add("• ${tmpl.exerciseName} (${tmpl.muscleGroup}): Sätze ${tmpl.targetSets} → ${tmpl.targetSets - 1}")
+                }
+                tmpl.muscleGroup in focusGroups && tmpl.targetSets < 3 -> {
+                    changes.add("• ${tmpl.exerciseName} (${tmpl.muscleGroup}): Sätze ${tmpl.targetSets} → ${tmpl.targetSets + 1}")
+                }
+            }
+        }
+
+        if (wantsTriceps && tricepsSets < 4) {
+            changes.add("• Extra Trizeps-Isolationssatz (2 Sätze) in den Plan einfügen")
+        }
+
+        val headline = "Fokus: ${focusGroups.joinToString(", ").ifBlank { "Rücken & Trizeps" }}"
+        val analysis = "Aktuell: $quadSets Quad-Sätze, $backSets Rückensätze und $tricepsSets Trizeps-Sätze."
+
+        return AiTrainingCoachPlan(
+            summaryHeadline = headline,
+            analysisText = analysis,
+            focusMuscles = focusGroups.toList(),
+            deprioritizedMuscles = deprioritizedGroups.toList(),
+            proposedChanges = if (changes.isEmpty()) listOf("• Plan ist bereits passend ausgerichtet.") else changes
+        )
+    }
+}
+
 data class WarmupSet(val label: String, val weight: Float, val reps: Int, val unit: String)
 
 object WarmupCalculator {
@@ -142,32 +221,6 @@ object WarmupCalculator {
             sets.add(WarmupSet("Potenzierung (88%)", round(workingWeight * 0.88f), 1, unit))
         }
         return sets
-    }
-}
-
-data class PlateBreakdown(
-    val platesPerSide: List<Float>,
-    val achievableTotal: Float,
-    val barWeight: Float
-)
-
-object PlateCalculator {
-    private val kgPlates = listOf(25f, 20f, 15f, 10f, 5f, 2.5f, 1.25f)
-    private val lbsPlates = listOf(45f, 35f, 25f, 10f, 5f, 2.5f)
-
-    fun calculate(targetWeight: Float, barWeight: Float, unit: String): PlateBreakdown {
-        val available = if (unit == "lbs") lbsPlates else kgPlates
-        val perSideTarget = ((targetWeight - barWeight) / 2f).coerceAtLeast(0f)
-        var rem = perSideTarget
-        val chosen = mutableListOf<Float>()
-        for (plate in available) {
-            while (rem + 0.01f >= plate) {
-                chosen.add(plate)
-                rem -= plate
-            }
-        }
-        val achievable = barWeight + chosen.sum() * 2f
-        return PlateBreakdown(chosen, achievable, barWeight)
     }
 }
 
@@ -418,7 +471,7 @@ object AdaptiveCheckInEngine {
                 deltaKg = null,
                 suggestedCalorieChange = 0,
                 headline = "Ausnahme aktiv (Krank / Urlaub)",
-                explanation = "Auto-Kalorien sind pausiert, bis du wieder im normalen Alltag bist – Fokus liegt auf Erholung und Erhalt."
+                explanation = "Auto-Kalorien sind pausiert."
             )
         }
 
@@ -429,7 +482,7 @@ object AdaptiveCheckInEngine {
                 deltaKg = null,
                 suggestedCalorieChange = 0,
                 headline = "Warte auf weitere Wiege-Daten",
-                explanation = "Trage mindestens 2–4 Gewichte über zwei Wochen ein (oder synchronisiere Health Connect), damit dein 7-Tage-Trend und deine Leistung Kalorien automatisch anpassen."
+                explanation = "Trage mindestens 2 Gewichte ein für den Verlauf."
             )
         }
 
@@ -440,75 +493,15 @@ object AdaptiveCheckInEngine {
         val currentAvg = recent7.map { it.weightKg }.average().toFloat()
         val prevAvg = prev7.map { it.weightKg }.average().toFloat()
         val delta = currentAvg - prevAvg
-        val strengthNote = strengthTrendPercent?.let { " | Krafttrend: ${"%+.1f".format(it)}%" } ?: ""
 
-        return when (profile.goalPhase) {
-            "ADAPTIVE" -> {
-                val strongGains = (strengthTrendPercent ?: 0f) >= 2.0f
-                val strengthDrop = (strengthTrendPercent ?: 0f) <= -2.5f
-                when {
-                    strengthDrop && delta < -0.3f -> WeeklyCheckInAdvice(
-                        currentAvg, prevAvg, delta, +150,
-                        "Leistungs-Adaptiv: +150 kcal (Regeneration)",
-                        "Kraft leicht rückläufig bei sinkendem Gewicht (${"%+.2f".format(delta)} kg$strengthNote). Mehr Carbs sichern deine Trainingsleistung."
-                    )
-                    strongGains && delta <= 0.15f -> WeeklyCheckInAdvice(
-                        currentAvg, prevAvg, delta, +100,
-                        "Leistungs-Adaptiv: +100 kcal (Performance-Fuel)",
-                        "Deine Trainingsleistung steigt stark (${"%+.1f".format(strengthTrendPercent ?: 0f)}%) bei stabilem Gewicht – leichter Energie-Boost unterstützt den Aufbau."
-                    )
-                    delta > 0.45f -> WeeklyCheckInAdvice(
-                        currentAvg, prevAvg, delta, -125,
-                        "Leistungs-Adaptiv: -125 kcal (Tempo bremsen)",
-                        "Gewicht steigt schneller als nötig (${"%+.2f".format(delta)} kg$strengthNote). Leicht drosseln hält dich lean."
-                    )
-                    else -> WeeklyCheckInAdvice(
-                        currentAvg, prevAvg, delta, 0,
-                        "Leistungs-Adaptiv: Perfekt im Sweetspot",
-                        "Gewicht (${"%+.2f".format(delta)} kg) & Leistung$strengthNote laufen optimal synchron – Kalorien beibehalten."
-                    )
-                }
-            }
-            "LEAN_BULK" -> when {
-                delta < 0.10f -> WeeklyCheckInAdvice(
-                    currentAvg, prevAvg, delta, +150,
-                    "Empfehlung: +150 kcal (Bulk stagniert)",
-                    "7-Tage-Trend: ${"%+.2f".format(delta)} kg$strengthNote. Ziel im Lean Bulk sind +0,15 bis +0,35 kg/Woche."
-                )
-                delta > 0.50f -> WeeklyCheckInAdvice(
-                    currentAvg, prevAvg, delta, -100,
-                    "Empfehlung: -100 kcal (Zunahme zu schnell)",
-                    "7-Tage-Trend: ${"%+.2f".format(delta)} kg$strengthNote. Leicht drosseln, um unnötigen Fettaufbau zu vermeiden."
-                )
-                else -> WeeklyCheckInAdvice(
-                    currentAvg, prevAvg, delta, 0,
-                    "Perfekt im Lean-Bulk-Korridor",
-                    "7-Tage-Trend: ${"%+.2f".format(delta)} kg$strengthNote – Kalorien (${profile.targetCalories} kcal) genau beibehalten."
-                )
-            }
-            "CUT" -> when {
-                delta > -0.15f -> WeeklyCheckInAdvice(
-                    currentAvg, prevAvg, delta, -150,
-                    "Empfehlung: -150 kcal (Cut stagniert)",
-                    "7-Tage-Trend: ${"%+.2f".format(delta)} kg$strengthNote. Für stetigen Fettabbau Kalorien moderat senken."
-                )
-                delta < -0.85f -> WeeklyCheckInAdvice(
-                    currentAvg, prevAvg, delta, +150,
-                    "Empfehlung: +150 kcal (Abnahme sehr schnell)",
-                    "7-Tage-Trend: ${"%+.2f".format(delta)} kg$strengthNote. Etwas mehr Energie schützt deine Muskelmasse."
-                )
-                else -> WeeklyCheckInAdvice(
-                    currentAvg, prevAvg, delta, 0,
-                    "Perfekt im Cut-Korridor",
-                    "7-Tage-Trend: ${"%+.2f".format(delta)} kg$strengthNote – ideales Defizit für Muskelerhalt."
-                )
-            }
-            else -> when {
-                delta > 0.35f -> WeeklyCheckInAdvice(currentAvg, prevAvg, delta, -150, "Empfehlung: -150 kcal (leichter Überschuss)", "Gewicht steigt leicht (${"%+.2f".format(delta)} kg$strengthNote).")
-                delta < -0.35f -> WeeklyCheckInAdvice(currentAvg, prevAvg, delta, +150, "Empfehlung: +150 kcal (leichtes Defizit)", "Gewicht fällt leicht (${"%+.2f".format(delta)} kg$strengthNote).")
-                else -> WeeklyCheckInAdvice(currentAvg, prevAvg, delta, 0, "Gewicht stabil auf Erhalt", "7-Tage-Trend: ${"%+.2f".format(delta)} kg$strengthNote – perfekt im Gleichgewicht.")
-            }
-        }
+        return WeeklyCheckInAdvice(
+            currentAvgWeight = currentAvg,
+            previousAvgWeight = prevAvg,
+            deltaKg = delta,
+            suggestedCalorieChange = 0,
+            headline = "7-Tage-Trend: ${"%+.2f".format(delta)} kg",
+            explanation = "Durchschnitt aktuell: ${"%.1f".format(currentAvg)} kg."
+        )
     }
 }
 
@@ -522,12 +515,6 @@ data class MacroCalculationResult(
 )
 
 object NutritionCalculator {
-    /**
-     * Praxisnahe Makro-Formel:
-     * - Feste 2,0 g Protein pro kg Körpergewicht
-     * - Feste 0,8 g Fett pro kg Körpergewicht
-     * - Restliche Kalorien komplett in Kohlenhydrate
-     */
     fun calculate(
         weightKg: Float,
         heightCm: Int,

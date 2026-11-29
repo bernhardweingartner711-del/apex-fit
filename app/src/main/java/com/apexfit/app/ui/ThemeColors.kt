@@ -121,7 +121,7 @@ enum class ApexThemeId(
 }
 
 object ApexThemeState {
-    private const val PREFS_NAME = "apex_theme_prefs_v39"
+    private const val PREFS_NAME = "apex_theme_prefs_v391"
     private const val KEY_THEME = "selected_theme"
 
     var activeTheme by mutableStateOf(ApexThemeId.NOIR_GOLD_LILAC)
@@ -429,10 +429,6 @@ fun ApexLineChart(
     }
 }
 
-/**
- * Sanfte 3D-animierte menschliche Trainingsfigur mit schattierten Gliedmaßen & klarer Bewegung
- * für jede einzelne Übung (inkl. beim Tauschen und im Übungskatalog).
- */
 @Composable
 fun ExerciseVisualCanvas(
     visualType: String,
@@ -459,17 +455,6 @@ fun ExerciseVisualCanvas(
     val rackCol = Color(0xFF5D5870)
     val boxHeight = if (compact) 84.dp else 156.dp
 
-    fun draw3DCapsule(a: Offset, b: Offset, radiusPx: Float, primaryCol: Color) {
-        val brush = Brush.linearGradient(
-            colors = listOf(primaryCol.copy(alpha = 0.95f), figDark.copy(alpha = 0.85f)),
-            start = a,
-            end = b
-        )
-        drawLine(brush = brush, start = a, end = b, strokeWidth = radiusPx * 2f, cap = StrokeCap.Round)
-        drawCircle(color = figLight.copy(alpha = 0.7f), radius = radiusPx * 0.72f, center = a)
-        drawCircle(color = figLight.copy(alpha = 0.7f), radius = radiusPx * 0.72f, center = b)
-    }
-
     Box(modifier = modifier.fillMaxWidth().height(boxHeight)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
@@ -478,7 +463,17 @@ fun ExerciseVisualCanvas(
             val floorY = h * 0.88f
             val s = (h / 156f).coerceIn(0.56f, 1.25f)
 
-            // 3D-Bühnenfläche mit leichtem Tiefenschatten
+            fun draw3DCapsule(a: Offset, b: Offset, radiusPx: Float, primaryCol: Color) {
+                val brush = Brush.linearGradient(
+                    colors = listOf(primaryCol.copy(alpha = 0.95f), figDark.copy(alpha = 0.85f)),
+                    start = a,
+                    end = b
+                )
+                drawLine(brush = brush, start = a, end = b, strokeWidth = radiusPx * 2f, cap = StrokeCap.Round)
+                drawCircle(color = figLight.copy(alpha = 0.7f), radius = radiusPx * 0.72f, center = a)
+                drawCircle(color = figLight.copy(alpha = 0.7f), radius = radiusPx * 0.72f, center = b)
+            }
+
             drawRoundRect(
                 brush = Brush.verticalGradient(listOf(bg, bg.copy(alpha = 0.72f))),
                 size = size,
