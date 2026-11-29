@@ -5,6 +5,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.*
 import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.units.Energy
 import androidx.health.connect.client.units.Mass
@@ -19,6 +20,11 @@ data class HealthSummary(
     val todaySteps: Long = 0L,
     val activeCaloriesKcal: Int = 0,
     val latestWeightKg: Float? = null,
+    val bodyFatPercent: Float? = null,
+    val leanBodyMassKg: Float? = null,
+    val boneMassKg: Float? = null,
+    val basalMetabolicRateKcal: Int? = null,
+    val fitdaysLastSyncDate: String? = null,
     val statusMessage: String = "Nicht verbunden"
 )
 
@@ -29,6 +35,10 @@ class HealthConnectManager(private val context: Context) {
         HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
         HealthPermission.getReadPermission(WeightRecord::class),
         HealthPermission.getWritePermission(WeightRecord::class),
+        HealthPermission.getReadPermission(BodyFatRecord::class),
+        HealthPermission.getReadPermission(LeanBodyMassRecord::class),
+        HealthPermission.getReadPermission(BoneMassRecord::class),
+        HealthPermission.getReadPermission(BasalMetabolicRateRecord::class),
         HealthPermission.getReadPermission(HydrationRecord::class),
         HealthPermission.getWritePermission(HydrationRecord::class),
         HealthPermission.getReadPermission(NutritionRecord::class),
@@ -67,6 +77,7 @@ class HealthConnectManager(private val context: Context) {
             val zone = ZoneId.systemDefault()
             val startOfDay = LocalDate.now().atStartOfDay(zone).toInstant()
             val now = Instant.now()
+            val lookback30d = now.minusSeconds(30L * 24 * 3600)
 
             val agg = client.aggregate(
                 AggregateRequest(
@@ -81,15 +92,83 @@ class HealthConnectManager(private val context: Context) {
 
             val steps = agg[StepsRecord.COUNT_TOTAL] ?: 0L
             val activeKcal = agg[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories?.toInt() ?: 0
-            val avgWeight = agg[WeightRecord.WEIGHT_AVG]?.inKilograms?.toFloat()
+            val todayAvgWeight = agg[WeightRecord.WEIGHT_AVG]?.inKilograms?.toFloat()
+
+            val latestBodyFat: Float? = runCatching {
+                val resp = client.readRecords(
+                    ReadRecordsRequest(
+                        recordType = BodyFatRecord::class,
+                        timeRangeFilter = TimeRangeFilter.between(lookback30d, now),
+                        ascendingOrder = false,
+                        pageSize = 1
+                    )
+                )
+                resp.records.firstOrNull()?.percentage?.value?.toFloat()
+            }.getOrNull()
+
+            val latestLeanMass: Float? = runCatching {
+                val resp = client.readRecords(
+                    ReadRecordsRequest(
+                        recordType = LeanBodyMassRecord::class,
+                        timeRangeFilter = TimeRangeFilter.between(lookback30d, now),
+                        ascendingOrder = false,
+                        pageSize = 1
+                    )
+                )
+                resp.records.firstOrNull()?.mass?.inKilograms?.toFloat()
+            }.getOrNull()
+
+            val latestBoneMass: Float? = runCatching {
+                val resp = client.readRecords(
+                    ReadRecordsRequest(
+                        recordType = BoneMassRecord::class,
+                        timeRangeFilter = TimeRangeFilter.between(lookback30d, now),
+                        ascendingOrder = false,
+                        pageSize = 1
+                    )
+                )
+                resp.records.firstOrNull()?.mass?.inKilograms?.toFloat()
+            }.getOrNull()
+
+            val latestBmrKcal: Int? = runCatching {
+                val resp = client.readRecords(
+                    ReadRecordsRequest(
+                        recordType = BasalMetabolicRateRecord::class,
+                        timeRangeFilter = TimeRangeFilter.between(lookback30d, now),
+                        ascendingOrder = false,
+                        pageSize = 1
+                    )
+                )
+                resp.records.firstOrNull()?.basalMetabolicRate?.inKilocaloriesPerDay?.toInt()
+            }.getOrNull()
+
+            val latestWeightRecord: WeightRecord? = runCatching {
+                val resp = client.readRecords(
+                    ReadRecordsRequest(
+                        recordType = WeightRecord::class,
+                        timeRangeFilter = TimeRangeFilter.between(lookback30d, now),
+                        ascendingOrder = false,
+                        pageSize = 1
+                    )
+                )
+                resp.records.firstOrNull()
+            }.getOrNull()
+
+            val resolvedWeight = todayAvgWeight ?: latestWeightRecord?.weight?.inKilograms?.toFloat()
+            val lastSyncDateStr = latestWeightRecord?.time?.atZone(zone)?.toLocalDate()?.toString()
 
             HealthSummary(
                 isAvailable = true,
                 hasPermissions = true,
                 todaySteps = steps,
                 activeCaloriesKcal = activeKcal,
-                latestWeightKg = avgWeight,
-                statusMessage = "Verbunden & synchronisiert"
+                latestWeightKg = resolvedWeight,
+                bodyFatPercent = latestBodyFat,
+                leanBodyMassKg = latestLeanMass,
+                boneMassKg = latestBoneMass,
+                basalMetabolicRateKcal = latestBmrKcal,
+                fitdaysLastSyncDate = lastSyncDateStr,
+                statusMessage = "Fitdays & Health Connect synchronisiert"
             )
         } catch (e: Exception) {
             HealthSummary(

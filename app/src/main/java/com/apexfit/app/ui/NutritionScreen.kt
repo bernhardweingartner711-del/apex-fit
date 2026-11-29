@@ -8,12 +8,12 @@ import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -21,8 +21,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -641,7 +639,6 @@ private fun NutritionTrackerContent(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Datumszeile (< Heute >)
         item {
             Row(
                 Modifier.fillMaxWidth(),
@@ -660,7 +657,6 @@ private fun NutritionTrackerContent(
             }
         }
 
-        // 2. MCI-Ring-Übersicht (Gegessen | Übrig im Kreisbogen | Ziel + 3 Makro-Balken)
         item {
             MciNutritionOverviewCard(
                 eatenKcal = totalKcal,
@@ -674,7 +670,6 @@ private fun NutritionTrackerContent(
             )
         }
 
-        // 3. Scanner & Foto-Aktionen
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
@@ -713,7 +708,6 @@ private fun NutritionTrackerContent(
             }
         }
 
-        // 4. Angeheftete Frühstücks- & Müsli-Favoriten
         val pinnedBreakfastFoods = savedFoods.filter { it.isPinned && isTypicalBreakfastItem(it.name) }
         if (pinnedBreakfastFoods.isNotEmpty()) {
             item {
@@ -751,7 +745,6 @@ private fun NutritionTrackerContent(
             }
         }
 
-        // 5. MAHLZEITEN im MCI-Stil (Kreis-Icon links + Titel, kcal & geloggte Items + rundes '+' rechts)
         item {
             Text("MAHLZEITEN", style = MaterialTheme.typography.labelMedium, color = MutedText)
         }
@@ -841,7 +834,7 @@ private fun NutritionTrackerContent(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("${entry.name} (${entry.grams.roundToInt()}g)", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                                    Text("${entry.name} (${entry.grams.roundToInt()}g)", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                                     Text(
                                         "${entry.calories} kcal • ${entry.protein.roundToInt()}g P • ${entry.carbs.roundToInt()}g C • ${entry.fat.roundToInt()}g F",
                                         style = MaterialTheme.typography.labelSmall,
@@ -858,7 +851,6 @@ private fun NutritionTrackerContent(
             }
         }
 
-        // 6. Wassertracker
         item {
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -886,7 +878,6 @@ private fun NutritionTrackerContent(
             }
         }
 
-        // 7. Koffein-Tracker
         item {
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -983,7 +974,6 @@ private fun NutritionTrackerContent(
             }
         }
 
-        // 8. Supplements
         item {
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -39,7 +39,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
 
     private val todayStr: String get() = LocalDate.now().toString()
 
-    // Datums-Umschalter im Essen-Tab (< Heute >)
     private val _selectedNutritionDate = MutableStateFlow(LocalDate.now())
     val selectedNutritionDate: StateFlow<LocalDate> = _selectedNutritionDate.asStateFlow()
 
@@ -142,7 +141,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
             seedAndUpgradeIfNeeded()
             refreshHealthConnect()
         }
-        // Homescreen-Widget live aktuell halten
         viewModelScope.launch {
             combine(
                 profile,
@@ -178,7 +176,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
             dao.upsertProfile(UserProfileEntity())
             dao.insertExercises(SeedData.defaultExerciseCatalog())
         } else {
-            // Bei Upgrade v2 -> v3 fehlende Ausführungs-Anleitungen & Grafiktypen nachfüllen
             val existing = dao.getCatalogOnce()
             existing.filter { it.instructions.isBlank() }.forEach { ex ->
                 dao.updateExercise(
@@ -198,7 +195,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
             SeedData.defaultSavedFoods().forEach { dao.insertSavedFood(it) }
             SeedData.defaultComboMeals().forEach { dao.insertComboMeal(it) }
         } else {
-            // Neue Rezepte aus v3 ergänzen, ohne bestehende zu überschreiben
             val existingTitles = existingRecipes.map { it.title }.toSet()
             val missing = SeedData.defaultRecipes().filter { it.title !in existingTitles }
             if (missing.isNotEmpty()) {
@@ -212,7 +208,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearBanner() { _statusBanner.value = null }
 
-    // --- Datums-Umschalter ---
     fun shiftNutritionDate(days: Long) {
         _selectedNutritionDate.value = _selectedNutritionDate.value.plusDays(days)
     }
@@ -221,7 +216,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         _selectedNutritionDate.value = LocalDate.now()
     }
 
-    // --- Health Connect ---
     fun refreshHealthConnect() {
         viewModelScope.launch {
             val summary = healthManager.readTodaySummary()
@@ -235,7 +229,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- Rest Timer ---
     fun startRestTimer(seconds: Int, exerciseName: String) {
         timerJob?.cancel()
         _restTimer.value = RestTimerState(
@@ -270,7 +263,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         timerNotifier.cancel()
     }
 
-    // --- Training: Splits, Übungen, Sätze bearbeiten/löschen, Ziele anpassen ---
     fun setActiveSplit(splitType: String) {
         viewModelScope.launch { dao.upsertProfile(profile.value.copy(activeSplit = splitType)) }
     }
@@ -295,6 +287,78 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                 )
             )
             _statusBanner.value = "Ziel angepasst: ${sets}x $repMin–$repMax Wdh."
+        }
+    }
+
+    fun applyAiTrainingCoachPlan(focusPrompt: String) {
+        viewModelScope.launch {
+            val activeSplit = profile.value.activeSplit
+            val currentSplitTemplates = workoutTemplates.value.filter { it.splitType == activeSplit }
+            if (currentSplitTemplates.isEmpty()) return@launch
+
+            val lower = focusPrompt.lowercase()
+            val wantsBack = lower.contains("rücken") || lower.contains("ruecken") || lower.contains("lat") || lower.contains("back") || lower.isBlank()
+            val wantsTriceps = lower.contains("trizeps") || lower.contains("triceps") || lower.contains("arm") || lower.isBlank()
+            val wantsBiceps = lower.contains("bizeps") || lower.contains("biceps")
+            val wantsShoulders = lower.contains("schulter") || lower.contains("seitheben") || lower.contains("delt")
+            val wantsChest = lower.contains("brust") || lower.contains("chest")
+            val cutQuads = lower.contains("weniger quad") || lower.contains("weniger bein") || lower.contains("quads") || lower.isBlank()
+
+            val focusGroups = buildSet {
+                if (wantsBack) addAll(listOf("Latissimus", "Oberer Rücken", "Hintere Schulter"))
+                if (wantsTriceps) add("Trizeps")
+                if (wantsBiceps) add("Bizeps")
+                if (wantsShoulders) {
+                    add("Seitliche Schulter")
+                    add("Vordere Schulter")
+                }
+                if (wantsChest) addAll(listOf("Brust", "Obere Brust"))
+            }
+            val reduceGroups = buildSet {
+                if (cutQuads) add("Quads")
+                if (lower.contains("weniger brust") && !wantsChest) add("Brust")
+            }
+
+            currentSplitTemplates.forEach { tmpl ->
+                when {
+                    tmpl.muscleGroup in reduceGroups && tmpl.targetSets > 1 -> {
+                        dao.updateTemplate(tmpl.copy(targetSets = tmpl.targetSets - 1))
+                    }
+                    tmpl.muscleGroup in focusGroups && tmpl.targetSets < 3 -> {
+                        dao.updateTemplate(tmpl.copy(targetSets = tmpl.targetSets + 1))
+                    }
+                }
+            }
+
+            val updatedSplit = workoutTemplates.value.filter { it.splitType == activeSplit }
+            val currentTrizepsSets = updatedSplit.filter { it.muscleGroup == "Trizeps" }.sumOf { it.targetSets }
+            if (wantsTriceps && currentTrizepsSets < 4) {
+                val trizepsEx = exerciseCatalog.value.firstOrNull { it.muscleGroup == "Trizeps" }
+                val firstDay = currentSplitTemplates.firstOrNull()
+                if (trizepsEx != null && firstDay != null) {
+                    val alreadyInDay = updatedSplit.any { it.dayCode == firstDay.dayCode && it.exerciseName == trizepsEx.name }
+                    if (!alreadyInDay) {
+                        dao.insertTemplate(
+                            WorkoutTemplateEntity(
+                                splitType = activeSplit,
+                                dayCode = firstDay.dayCode,
+                                dayTitle = firstDay.dayTitle,
+                                exerciseName = trizepsEx.name,
+                                muscleGroup = trizepsEx.muscleGroup,
+                                targetSets = 2,
+                                repMin = 8,
+                                repMax = 12,
+                                unit = trizepsEx.defaultUnit,
+                                weightStep = trizepsEx.defaultWeightStep,
+                                setupNote = trizepsEx.setupNote,
+                                orderIndex = updatedSplit.count { it.dayCode == firstDay.dayCode } + 1
+                            )
+                        )
+                    }
+                }
+            }
+
+            _statusBanner.value = "KI-Trainingsplan für deinen Fokus aktualisiert!"
         }
     }
 
@@ -419,7 +483,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- Cardio ---
     fun logCardio(
         activityType: String,
         durationMinutes: Int,
@@ -449,7 +512,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { dao.deleteCardioLog(log) }
     }
 
-    // --- Ausnahmen (Krank / Urlaub / Streak-Schutz) ---
     fun setExceptionForDays(startDate: LocalDate, daysCount: Int, type: String, note: String) {
         viewModelScope.launch {
             val safeDays = daysCount.coerceIn(1, 30)
@@ -469,7 +531,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- Water & Caffeine (datumsabhängig nutzbar) ---
     fun addWater(amountMl: Int, date: String = _selectedNutritionDate.value.toString()) {
         viewModelScope.launch {
             dao.insertWater(WaterLogEntity(date = date, amountMl = amountMl))
@@ -508,7 +569,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { dao.deleteCaffeine(log) }
     }
 
-    // --- Supplements (datumsabhängig nutzbar) ---
     fun toggleSupplementCheck(
         supplementId: Long,
         currentlyChecked: Boolean,
@@ -533,7 +593,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { dao.deleteSupplement(item) }
     }
 
-    // --- Weight & Adaptive Check-in ---
     fun logWeight(weightKg: Float) {
         viewModelScope.launch {
             dao.insertWeightLog(WeightLogEntity(date = todayStr, weightKg = weightKg))
@@ -554,7 +613,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- Nutrition, Mahlzeiten, Favoriten/Pin, Open Food Facts Suche, Chefkoch Import ---
     fun logFood(
         name: String,
         grams: Float,
@@ -590,7 +648,8 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                         proteinPer100g = protein * f,
                         carbsPer100g = carbs * f,
                         fatPer100g = fat * f,
-                        defaultPortionGrams = grams
+                        defaultPortionGrams = grams,
+                        isPinned = true
                     )
                 )
             }
@@ -652,7 +711,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { dao.deleteSavedFood(food) }
     }
 
-    // --- Recipes & Shopping List ---
     fun addCustomRecipe(recipe: RecipeEntity) {
         viewModelScope.launch {
             dao.insertRecipe(recipe)
@@ -700,7 +758,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- Barcode, Open Food Facts Search & AI Photo ---
     fun lookupBarcode(barcode: String) {
         viewModelScope.launch {
             _isLoadingExternal.value = true
@@ -708,6 +765,15 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
             _scannedProduct.value = found
             _isLoadingExternal.value = false
             if (found == null) _statusBanner.value = "Barcode '$barcode' nicht bei Open Food Facts gefunden."
+        }
+    }
+
+    fun scanNutritionLabelFromPhoto(bitmap: Bitmap, hint: String) {
+        viewModelScope.launch {
+            _isLoadingExternal.value = true
+            val found = NutritionAiService.scanNutritionLabelPhoto(bitmap, hint)
+            _scannedProduct.value = found
+            _isLoadingExternal.value = false
         }
     }
 
