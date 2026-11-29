@@ -19,11 +19,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.apexfit.app.ui.*
@@ -37,13 +40,13 @@ class MainActivity : ComponentActivity() {
             val palette = ApexThemeState.current
             val darkColors = darkColorScheme(
                 primary = palette.accentGreen,
-                onPrimary = Color(0xFF140F0C),
+                onPrimary = Color(0xFF09090C),
                 secondary = palette.accentBlue,
-                onSecondary = Color(0xFF140F0C),
+                onSecondary = Color(0xFF09090C),
                 background = palette.darkBg,
                 surface = palette.cardBg,
                 surfaceVariant = palette.surfaceAlt,
-                outline = palette.cardBorder.copy(alpha = 0.7f),
+                outline = palette.cardBorder.copy(alpha = 0.65f),
                 onBackground = palette.onBg,
                 onSurface = palette.onBg,
                 onSurfaceVariant = palette.mutedText
@@ -67,6 +70,7 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
     var showThemePicker by remember { mutableStateOf(false) }
+    var showMiniGemini by remember { mutableStateOf(false) }
 
     val profile by vm.profile.collectAsState()
     val selectedDate by vm.selectedNutritionDate.collectAsState()
@@ -77,6 +81,7 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
     val selectedDateCaffeineLogs by vm.selectedDateCaffeineLogs.collectAsState()
     val selectedDateSuppChecks by vm.selectedDateSupplementChecks.collectAsState()
     val todayWaterLogs by vm.todayWaterLogs.collectAsState()
+    val todayCaffeineLogs by vm.todayCaffeineLogs.collectAsState()
     val savedFoods by vm.savedFoods.collectAsState()
     val comboMeals by vm.comboMeals.collectAsState()
     val recipes by vm.recipes.collectAsState()
@@ -117,23 +122,34 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
         vm.refreshHealthConnect()
     }
 
+    if (showMiniGemini) {
+        MiniGeminiDialog(
+            profile = profile,
+            todayKcal = todayFoodLogs.sumOf { it.calories },
+            todayProteinG = todayFoodLogs.sumOf { it.protein.toDouble() }.toFloat(),
+            todayCaffeineMg = todayCaffeineLogs.sumOf { it.amountMg },
+            healthSummary = healthSummary,
+            onDismiss = { showMiniGemini = false }
+        )
+    }
+
     if (showThemePicker) {
         AlertDialog(
             onDismissRequest = { showThemePicker = false },
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(20.dp),
             containerColor = CardBg,
-            title = { Text("Warme Optik wählen", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold) },
+            title = { Text("Design wählen", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ApexThemeId.entries.forEach { theme ->
                         val isSelected = ApexThemeState.activeTheme == theme
                         val p = theme.palette
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = p.cardBg,
                             border = BorderStroke(
                                 width = if (isSelected) 2.dp else 1.dp,
-                                color = if (isSelected) p.accentGreen else p.cardBorder.copy(alpha = 0.7f)
+                                color = if (isSelected) p.accentGreen else p.cardBorder.copy(alpha = 0.65f)
                             ),
                             modifier = Modifier.fillMaxWidth().clickable {
                                 ApexThemeState.select(context, theme)
@@ -147,12 +163,12 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Box(Modifier.size(12.dp).background(p.accentGreen, RoundedCornerShape(2.dp)).border(1.dp, p.darkBg))
-                                        Box(Modifier.size(12.dp).background(p.accentBlue, RoundedCornerShape(2.dp)).border(1.dp, p.darkBg))
+                                        Box(Modifier.size(12.dp).background(p.accentGreen, RoundedCornerShape(4.dp)).border(1.dp, p.darkBg))
+                                        Box(Modifier.size(12.dp).background(p.accentBlue, RoundedCornerShape(4.dp)).border(1.dp, p.darkBg))
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Box(Modifier.size(12.dp).background(p.cardBorder, RoundedCornerShape(2.dp)).border(1.dp, p.darkBg))
-                                        Box(Modifier.size(12.dp).background(p.accentAmber, RoundedCornerShape(2.dp)).border(1.dp, p.darkBg))
+                                        Box(Modifier.size(12.dp).background(p.cardBorder, RoundedCornerShape(4.dp)).border(1.dp, p.darkBg))
+                                        Box(Modifier.size(12.dp).background(p.accentAmber, RoundedCornerShape(4.dp)).border(1.dp, p.darkBg))
                                     }
                                 }
                                 Column(Modifier.weight(1f)) {
@@ -193,52 +209,54 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                     },
                     actions = {
                         AssistChip(
+                            onClick = { showMiniGemini = true },
+                            leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(14.dp)) },
+                            label = { Text("AI", style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.padding(end = 6.dp)
+                        )
+                        AssistChip(
                             onClick = { showThemePicker = true },
-                            leadingIcon = { Box(Modifier.size(10.dp).background(AccentGreen, RoundedCornerShape(2.dp)).border(1.dp, CardBorder)) },
+                            leadingIcon = { Box(Modifier.size(10.dp).background(AccentGreen, RoundedCornerShape(4.dp)).border(1.dp, CardBorder)) },
                             label = { Text(ApexThemeState.activeTheme.shortName, style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.padding(end = 8.dp)
                         )
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBg)
                 )
-                HorizontalDivider(thickness = 1.dp, color = CardBorder.copy(alpha = 0.55f))
+                HorizontalDivider(thickness = 1.dp, color = CardBorder.copy(alpha = 0.45f))
             }
         },
         bottomBar = {
-            Column {
-                HorizontalDivider(thickness = 1.5.dp, color = CardBorder.copy(alpha = 0.65f))
-                NavigationBar(containerColor = CardBg) {
+            NavigationBar(
+                containerColor = CardBg,
+                modifier = Modifier
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .border(1.dp, CardBorder.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+            ) {
+                @Composable
+                fun NavItem(idx: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
                     NavigationBarItem(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        icon = { Icon(Icons.Default.Dashboard, contentDescription = null) },
-                        label = { Text("Heute") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        icon = { Icon(Icons.Default.FitnessCenter, contentDescription = null) },
-                        label = { Text("Training") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        icon = { Icon(Icons.Default.DirectionsRun, contentDescription = null) },
-                        label = { Text("Cardio") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 3,
-                        onClick = { selectedTab = 3 },
-                        icon = { Icon(Icons.Default.Restaurant, contentDescription = null) },
-                        label = { Text("Essen") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 4,
-                        onClick = { selectedTab = 4 },
-                        icon = { Icon(Icons.Default.Tune, contentDescription = null) },
-                        label = { Text("Coach") }
+                        selected = selectedTab == idx,
+                        onClick = { selectedTab = idx },
+                        icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                        label = {
+                            Text(
+                                text = label,
+                                fontSize = 9.5.sp,
+                                lineHeight = 11.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip
+                            )
+                        }
                     )
                 }
+                NavItem(0, Icons.Default.Dashboard, "Heute")
+                NavItem(1, Icons.Default.FitnessCenter, "Training")
+                NavItem(2, Icons.Default.DirectionsRun, "Cardio")
+                NavItem(3, Icons.Default.Restaurant, "Essen")
+                NavItem(4, Icons.Default.Tune, "Coach")
             }
         }
     ) { innerPadding ->
@@ -290,7 +308,8 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                     profile = profile,
                     weightLogs = weightLogs,
                     allSets = allSets,
-                    dayExceptions = dayExceptions
+                    dayExceptions = dayExceptions,
+                    recentFoodLogs = recentFoodLogs
                 )
             }
         }

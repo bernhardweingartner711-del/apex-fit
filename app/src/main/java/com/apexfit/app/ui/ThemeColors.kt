@@ -29,10 +29,10 @@ data class ApexPalette(
     val cardBg: Color,
     val surfaceAlt: Color,
     val cardBorder: Color,
-    val accentGreen: Color,
-    val accentBlue: Color,
-    val accentAmber: Color,
-    val accentRed: Color,
+    val accentGreen: Color,   // Hauptakzent: dezentes Gelb-Lime
+    val accentBlue: Color,    // Sekundärakzent: dezentes Lila
+    val accentAmber: Color,   // Warmes Gold-Amber
+    val accentRed: Color,     // Korallenrot
     val onBg: Color,
     val mutedText: Color
 )
@@ -44,85 +44,85 @@ enum class ApexThemeId(
     val subtitle: String,
     val palette: ApexPalette
 ) {
-    WARM_EMBER(
-        prefKey = "WARM_EMBER",
-        shortName = "Ember",
-        displayName = "Warm Ember Forge",
-        subtitle = "Warmes Obsidian-Braun, Bernstein-Gold & Terrakotta",
+    NOIR_GOLD_LILAC(
+        prefKey = "NOIR_GOLD_LILAC",
+        shortName = "Noir",
+        displayName = "MCI Noir · Gelb & Lila",
+        subtitle = "Reines Schwarz, Ring-Gauges, dezentes Gelb & sanftes Lila",
         palette = ApexPalette(
-            darkBg = Color(0xFF14100E),
-            cardBg = Color(0xFF1E1815),
-            surfaceAlt = Color(0xFF2B221D),
-            cardBorder = Color(0xFF8C6239),
-            accentGreen = Color(0xFFF5A623),  // Warmes Gold-Bernstein als Hauptakzent
-            accentBlue = Color(0xFFE07A5F),   // Warmes Terrakotta-Kupfer
-            accentAmber = Color(0xFF7CC47F),  // Warmes Salbei-Grün
-            accentRed = Color(0xFFE55947),    // Warmes Glut-Rot
-            onBg = Color(0xFFFBF6EE),
-            mutedText = Color(0xFFCBBBA9)
+            darkBg = Color(0xFF000000),
+            cardBg = Color(0xFF101013),
+            surfaceAlt = Color(0xFF19191E),
+            cardBorder = Color(0xFF2D2A3A),
+            accentGreen = Color(0xFFE8C547),
+            accentBlue = Color(0xFFA78BFA),
+            accentAmber = Color(0xFFF3D46B),
+            accentRed = Color(0xFFE06C75),
+            onBg = Color(0xFFF7F7FA),
+            mutedText = Color(0xFF9E9AA8)
         )
     ),
-    TRIAL_COPPER(
-        prefKey = "TRIAL_COPPER",
-        shortName = "Copper",
-        displayName = "Trial Copper & Clay",
-        subtitle = "Sandstein-Dunkel, poliertes Kupfer & warmes Oxid-Grün",
+    LILAC_MIST(
+        prefKey = "LILAC_MIST",
+        shortName = "Lila",
+        displayName = "Pitch Black · Lila Fokus",
+        subtitle = "Tiefschwarz mit sanftem Violett & zartem Gelb",
         palette = ApexPalette(
-            darkBg = Color(0xFF161311),
-            cardBg = Color(0xFF211C19),
-            surfaceAlt = Color(0xFF2E2622),
-            cardBorder = Color(0xFFB56B3D),
-            accentGreen = Color(0xFFE38B4F),
-            accentBlue = Color(0xFF66B59C),
-            accentAmber = Color(0xFFE8C068),
-            accentRed = Color(0xFFE05A4F),
-            onBg = Color(0xFFF7F1E8),
-            mutedText = Color(0xFFC7B8A8)
+            darkBg = Color(0xFF000000),
+            cardBg = Color(0xFF110E18),
+            surfaceAlt = Color(0xFF1B1626),
+            cardBorder = Color(0xFF3E3159),
+            accentGreen = Color(0xFFB596FF),
+            accentBlue = Color(0xFFE8C547),
+            accentAmber = Color(0xFF9C7CE8),
+            accentRed = Color(0xFFE06C75),
+            onBg = Color(0xFFF8F6FC),
+            mutedText = Color(0xFFA398B8)
         )
     ),
-    NETHERITE_GOLD(
-        prefKey = "NETHERITE_GOLD",
-        shortName = "Netherite",
-        displayName = "Netherite & Gold",
-        subtitle = "Polished Blackstone, Bronze-Grau & Gilded Gold",
+    WARM_AMBER_NOIR(
+        prefKey = "WARM_AMBER_NOIR",
+        shortName = "Gelb",
+        displayName = "Pitch Black · Gelb Fokus",
+        subtitle = "Reines Schwarz mit warmem Gelb & dezentem Flieder",
         palette = ApexPalette(
-            darkBg = Color(0xFF131012),
-            cardBg = Color(0xFF1E191C),
-            surfaceAlt = Color(0xFF2B2328),
-            cardBorder = Color(0xFF8A6B3E),
-            accentGreen = Color(0xFFECA738),
-            accentBlue = Color(0xFFD6A888),
-            accentAmber = Color(0xFFE86A33),
-            accentRed = Color(0xFFDF4D3F),
-            onBg = Color(0xFFF5EFE8),
-            mutedText = Color(0xFFC1B4AA)
+            darkBg = Color(0xFF000000),
+            cardBg = Color(0xFF11100E),
+            surfaceAlt = Color(0xFF1C1A16),
+            cardBorder = Color(0xFF423A24),
+            accentGreen = Color(0xFFE8C547),
+            accentBlue = Color(0xFFB39DDB),
+            accentAmber = Color(0xFFF5D878),
+            accentRed = Color(0xFFE06C75),
+            onBg = Color(0xFFFAF8F2),
+            mutedText = Color(0xFFA8A294)
         )
     ),
-    AMETHYST_LORE(
-        prefKey = "AMETHYST_LORE",
-        shortName = "Lore",
-        displayName = "Amethyst Lore (Warm)",
-        subtitle = "Warmes Pflaumen-Obsidian, Amethyst-Rahmen & Honig-Gold",
+    VELVET_DUSK(
+        prefKey = "VELVET_DUSK",
+        shortName = "Velvet",
+        displayName = "Velvet Black · Gelb & Lavendel",
+        subtitle = "Samtschwarz mit weichem Lavendel & gedämpftem Gelb",
         palette = ApexPalette(
-            darkBg = Color(0xFF130D16),
-            cardBg = Color(0xFF1E1524),
-            surfaceAlt = Color(0xFF2B1F34),
-            cardBorder = Color(0xFF8B5CF6),
-            accentGreen = Color(0xFFFFB84D),
-            accentBlue = Color(0xFFF48FB1),
-            accentAmber = Color(0xFF86E29B),
-            accentRed = Color(0xFFF26464),
-            onBg = Color(0xFFF9F2FC),
-            mutedText = Color(0xFFC8B8D4)
+            darkBg = Color(0xFF000000),
+            cardBg = Color(0xFF0E0E14),
+            surfaceAlt = Color(0xFF171721),
+            cardBorder = Color(0xFF312E47),
+            accentGreen = Color(0xFFDFC468),
+            accentBlue = Color(0xFF9D8DF1),
+            accentAmber = Color(0xFFC7B8EA),
+            accentRed = Color(0xFFE06C75),
+            onBg = Color(0xFFF5F5F9),
+            mutedText = Color(0xFF9B97B0)
         )
     )
 }
 
 object ApexThemeState {
-    private const val PREFS_NAME = "apex_theme_prefs_v3"
+    private const val PREFS_NAME = "apex_theme_prefs_v35"
     private const val KEY_THEME = "selected_theme"
 
-    var activeTheme by mutableStateOf(ApexThemeId.WARM_EMBER)
+    var activeTheme by mutableStateOf(ApexThemeId.NOIR_GOLD_LILAC)
         private set
 
     val current: ApexPalette
@@ -130,8 +130,8 @@ object ApexThemeState {
 
     fun init(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val saved = prefs.getString(KEY_THEME, ApexThemeId.WARM_EMBER.prefKey)
-        activeTheme = ApexThemeId.entries.firstOrNull { it.prefKey == saved } ?: ApexThemeId.WARM_EMBER
+        val saved = prefs.getString(KEY_THEME, ApexThemeId.NOIR_GOLD_LILAC.prefKey)
+        activeTheme = ApexThemeId.entries.firstOrNull { it.prefKey == saved } ?: ApexThemeId.NOIR_GOLD_LILAC
     }
 
     fun select(context: Context, theme: ApexThemeId) {
@@ -155,81 +155,79 @@ val OnBgColor: Color get() = ApexThemeState.current.onBg
 val MutedText: Color get() = ApexThemeState.current.mutedText
 
 val McShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(8.dp),
-    large = RoundedCornerShape(10.dp),
-    extraLarge = RoundedCornerShape(12.dp)
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(22.dp)
 )
 
 val McTypography = Typography(
     titleLarge = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
         fontSize = 21.sp,
-        lineHeight = 26.sp,
-        letterSpacing = 0.2.sp
+        lineHeight = 26.sp
     ),
     titleMedium = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
         fontSize = 16.sp,
-        lineHeight = 22.sp,
-        letterSpacing = 0.2.sp
+        lineHeight = 21.sp
     ),
     titleSmall = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 19.sp
     ),
     labelLarge = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-        lineHeight = 18.sp
+        fontSize = 12.sp,
+        lineHeight = 16.sp
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp
+        fontSize = 11.sp,
+        lineHeight = 15.sp
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp
+        fontSize = 10.sp,
+        lineHeight = 13.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontSize = 15.sp,
-        lineHeight = 21.sp
+        fontSize = 14.sp,
+        lineHeight = 20.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontSize = 14.sp,
-        lineHeight = 19.sp
+        fontSize = 13.sp,
+        lineHeight = 18.sp
     ),
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontSize = 12.sp,
-        lineHeight = 17.sp
+        fontSize = 11.sp,
+        lineHeight = 15.sp
     )
 )
 
 @Composable
 fun McCard(
     modifier: Modifier = Modifier,
-    borderColor: Color = CardBorder.copy(alpha = 0.65f),
+    borderColor: Color = CardBorder.copy(alpha = 0.55f),
     containerColor: Color = CardBg,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(1.3.dp, borderColor),
+        border = BorderStroke(1.dp, borderColor),
         content = content
     )
 }
@@ -238,12 +236,12 @@ fun McCard(
 fun McSlot(
     modifier: Modifier = Modifier,
     containerColor: Color = SurfaceAlt,
-    borderColor: Color = CardBorder.copy(alpha = 0.42f),
+    borderColor: Color = CardBorder.copy(alpha = 0.4f),
     content: @Composable () -> Unit
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(14.dp),
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),
         content = content
@@ -255,12 +253,11 @@ fun McXpBar(
     progress: Float,
     color: Color,
     modifier: Modifier = Modifier,
-    height: Dp = 12.dp,
-    segments: Int = 10
+    height: Dp = 8.dp,
+    segments: Int = 1
 ) {
     val clamped = progress.coerceIn(0f, 1f)
-    val trackColor = DarkBg
-    val borderColor = CardBorder.copy(alpha = 0.65f)
+    val trackColor = SurfaceAlt
 
     Canvas(
         modifier = modifier
@@ -269,107 +266,261 @@ fun McXpBar(
     ) {
         val w = size.width
         val h = size.height
-        val radius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+        val radius = CornerRadius(h / 2f, h / 2f)
 
         drawRoundRect(color = trackColor, size = size, cornerRadius = radius)
 
         val fillW = w * clamped
         if (fillW > 0f) {
             drawRoundRect(color = color, size = Size(fillW, h), cornerRadius = radius)
-            drawRect(
-                color = Color.White.copy(alpha = 0.22f),
-                topLeft = Offset(2f, 2f),
-                size = Size((fillW - 4f).coerceAtLeast(0f), (h * 0.26f).coerceAtLeast(2f))
-            )
         }
 
-        val segCount = segments.coerceAtLeast(2)
-        val segWidth = w / segCount
-        for (i in 1 until segCount) {
-            val x = segWidth * i
-            drawLine(
-                color = trackColor.copy(alpha = 0.78f),
-                start = Offset(x, 1f),
-                end = Offset(x, h - 1f),
-                strokeWidth = 2f
-            )
+        if (segments > 1) {
+            val segWidth = w / segments
+            for (i in 1 until segments) {
+                val x = segWidth * i
+                drawLine(
+                    color = trackColor.copy(alpha = 0.5f),
+                    start = Offset(x, 1f),
+                    end = Offset(x, h - 1f),
+                    strokeWidth = 1.5f
+                )
+            }
         }
-
-        drawRoundRect(
-            color = borderColor,
-            cornerRadius = radius,
-            style = Stroke(width = 2.2f)
-        )
     }
 }
 
 /**
- * MCI-Style Ziel-Slider: Zeigt Fortschritt mit leuchtendem Marker, Restwert & Prozent an.
+ * MCI-Stil: Offener Kreis-Bogen oben (Gegessen / Übrig / Ziel) + 3 horizontale Makro-Balken darunter.
  */
 @Composable
-fun MacroGoalSliderRow(
-    label: String,
-    current: Float,
-    target: Float,
-    unit: String,
-    accentColor: Color
+fun MciNutritionOverviewCard(
+    eatenKcal: Int,
+    targetKcal: Int,
+    proteinG: Float,
+    targetProteinG: Int,
+    carbsG: Float,
+    targetCarbsG: Int,
+    fatG: Float,
+    targetFatG: Int,
+    modifier: Modifier = Modifier
 ) {
-    val safeTarget = target.coerceAtLeast(1f)
-    val ratio = (current / safeTarget).coerceIn(0f, 1f)
-    val remaining = (target - current).roundToInt()
-    val over = current > target * 1.03f
-    val barColor = if (over) AccentRed else accentColor
+    val safeTarget = targetKcal.coerceAtLeast(1)
+    val remaining = targetKcal - eatenKcal
+    val progress = (eatenKcal.toFloat() / safeTarget).coerceIn(0f, 1f)
+    val ringColor = if (eatenKcal > targetKcal * 1.03f) AccentRed else AccentGreen
+    val trackColor = SurfaceAlt
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.labelLarge, color = OnBgColor)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${current.roundToInt()} / ${target.roundToInt()} $unit",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = barColor,
-                    style = MaterialTheme.typography.labelMedium
+    McCard(modifier = modifier) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "$eatenKcal",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = OnBgColor,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text("Gegessen", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                }
+
+                Box(modifier = Modifier.size(116.dp), contentAlignment = Alignment.Center) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val strokeW = 10.dp.toPx()
+                        val inset = strokeW / 2f + 2.dp.toPx()
+                        val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+                        val startAngle = 140f
+                        val sweepMax = 260f
+
+                        drawArc(
+                            color = trackColor,
+                            startAngle = startAngle,
+                            sweepAngle = sweepMax,
+                            useCenter = false,
+                            topLeft = Offset(inset, inset),
+                            size = arcSize,
+                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                        )
+                        if (progress > 0f) {
+                            drawArc(
+                                color = ringColor,
+                                startAngle = startAngle,
+                                sweepAngle = sweepMax * progress,
+                                useCenter = false,
+                                topLeft = Offset(inset, inset),
+                                size = arcSize,
+                                style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                            )
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = if (remaining >= 0) "$remaining" else "+${-remaining}",
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = ringColor,
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        Text(
+                            if (remaining >= 0) "Übrig" else "Drüber",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedText
+                        )
+                    }
+                }
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "$targetKcal",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = OnBgColor,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text("Ziel", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                }
+            }
+
+            // 3 Makro-Spalten wie bei MCI (Proteine, Kohlenhydrate, Fette)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MciMacroColumn(
+                    label = "Proteine",
+                    current = proteinG.roundToInt(),
+                    target = targetProteinG,
+                    color = AccentAmber,
+                    modifier = Modifier.weight(1f)
                 )
-                Text(
-                    if (remaining >= 0) "noch $remaining$unit" else "+${-remaining}$unit",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (remaining >= 0) MutedText else AccentRed
+                MciMacroColumn(
+                    label = "Kohlenhydrate",
+                    current = carbsG.roundToInt(),
+                    target = targetCarbsG,
+                    color = AccentGreen,
+                    modifier = Modifier.weight(1f)
+                )
+                MciMacroColumn(
+                    label = "Fette",
+                    current = fatG.roundToInt(),
+                    target = targetFatG,
+                    color = AccentBlue,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
+    }
+}
 
-        val trackBg = DarkBg
-        val borderCol = CardBorder.copy(alpha = 0.55f)
+@Composable
+private fun MciMacroColumn(
+    label: String,
+    current: Int,
+    target: Int,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = "$current / ${target} g",
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.labelMedium,
+            color = OnBgColor
+        )
+        McXpBar(
+            progress = current.toFloat() / target.coerceAtLeast(1),
+            color = color,
+            height = 6.dp,
+            segments = 1
+        )
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MutedText)
+    }
+}
+
+/**
+ * MCI-Stil 7-Tage Balkendiagramm (Mo..So mit Datum darunter).
+ */
+@Composable
+fun MciSevenDayBarChart(
+    dayShortLabels: List<String>,
+    dayNumbers: List<String>,
+    values: List<Float>,
+    barColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val maxVal = (values.maxOrNull() ?: 1f).coerceAtLeast(1f)
+    val trackBg = SurfaceAlt
+    val gridLine = CardBorder.copy(alpha = 0.35f)
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(16.dp)
+                .height(84.dp)
         ) {
             val w = size.width
             val h = size.height
-            val trackH = 8.dp.toPx()
-            val topY = (h - trackH) / 2f
-            val r = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+            val cols = values.size.coerceAtLeast(1)
+            val colSlotW = w / cols
+            val barW = (colSlotW * 0.42f).coerceAtMost(26.dp.toPx())
+            val topPad = 8.dp.toPx()
+            val usableH = h - topPad
 
-            drawRoundRect(color = trackBg, topLeft = Offset(0f, topY), size = Size(w, trackH), cornerRadius = r)
-            val fillW = (w * ratio).coerceAtLeast(if (current > 0f) 6f else 0f)
-            if (fillW > 0f) {
-                drawRoundRect(color = barColor, topLeft = Offset(0f, topY), size = Size(fillW, trackH), cornerRadius = r)
+            // Gestrichelte Mittellinie wie in den MCI-Statistiken
+            drawLine(
+                color = gridLine,
+                start = Offset(0f, h * 0.5f),
+                end = Offset(w, h * 0.5f),
+                strokeWidth = 1.5f
+            )
+
+            values.forEachIndexed { idx, v ->
+                val centerX = colSlotW * idx + colSlotW / 2f
+                val leftX = centerX - barW / 2f
+                // Hintergrund-Säule
+                drawRoundRect(
+                    color = trackBg.copy(alpha = 0.5f),
+                    topLeft = Offset(leftX, topPad),
+                    size = Size(barW, usableH),
+                    cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                )
+                if (v > 0f) {
+                    val ratio = (v / maxVal).coerceIn(0.08f, 1f)
+                    val barH = usableH * ratio
+                    val topY = h - barH
+                    drawRoundRect(
+                        color = barColor,
+                        topLeft = Offset(leftX, topY),
+                        size = Size(barW, barH),
+                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                    )
+                }
             }
-            drawRoundRect(color = borderCol, topLeft = Offset(0f, topY), size = Size(w, trackH), cornerRadius = r, style = Stroke(1.5f))
+        }
 
-            // Marker-Thumb wie ein geschliffener Slider-Knopf
-            val thumbX = (w * ratio).coerceIn(7.dp.toPx(), w - 7.dp.toPx())
-            drawCircle(color = barColor, radius = 6.5.dp.toPx(), center = Offset(thumbX, h / 2f))
-            drawCircle(color = trackBg, radius = 2.5.dp.toPx(), center = Offset(thumbX, h / 2f))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            dayShortLabels.forEachIndexed { idx, dName ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                    Text(dName, style = MaterialTheme.typography.bodySmall, color = MutedText)
+                    Text(
+                        dayNumbers.getOrElse(idx) { "" },
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedText
+                    )
+                }
+            }
         }
     }
 }
 
-/**
- * Schlankes Canvas-Liniendiagramm für 1RM-Kraftverlauf & Gewichtskurve mit Trendlinie.
- */
 @Composable
 fun ApexLineChart(
     values: List<Float>,
@@ -394,7 +545,7 @@ fun ApexLineChart(
     val maxVal = values.maxOrNull() ?: 1f
     val span = (maxVal - minVal).coerceAtLeast(1f)
     val gridColor = CardBorder.copy(alpha = 0.25f)
-    val bgColor = DarkBg
+    val bgColor = SurfaceAlt
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -405,14 +556,14 @@ fun ApexLineChart(
         Canvas(
             modifier = modifier
                 .fillMaxWidth()
-                .height(130.dp)
+                .height(115.dp)
         ) {
             val padH = 14.dp.toPx()
             val padV = 12.dp.toPx()
             val plotW = size.width - padH * 2
             val plotH = size.height - padV * 2
 
-            drawRoundRect(color = bgColor, size = size, cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()))
+            drawRoundRect(color = bgColor, size = size, cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()))
             for (g in 0..2) {
                 val y = padV + plotH * (g / 2f)
                 drawLine(color = gridColor, start = Offset(padH, y), end = Offset(size.width - padH, y), strokeWidth = 1.5f)
@@ -431,7 +582,7 @@ fun ApexLineChart(
                 if (idx == 0) path.moveTo(pt.x, pt.y) else path.lineTo(pt.x, pt.y)
             }
 
-            drawPath(path = path, color = lineColor, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+            drawPath(path = path, color = lineColor, style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round))
             points.forEach { pt ->
                 drawCircle(color = lineColor, radius = 4.dp.toPx(), center = pt)
                 drawCircle(color = bgColor, radius = 1.8.dp.toPx(), center = pt)
@@ -445,141 +596,117 @@ fun ApexLineChart(
 }
 
 /**
- * Stilisierte Übungs-Grafik (Bewegungsschema + hervorgehobene Zielmuskulatur) für jede Übung.
+ * Saubere MCI-artige Figur- & Geräte-Illustration für jede Übung.
  */
 @Composable
 fun ExerciseVisualCanvas(
     visualType: String,
     muscleGroup: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
-    val bg = DarkBg
-    val bodyCol = MutedText.copy(alpha = 0.72f)
+    val bg = SurfaceAlt
+    val figureCol = Color(0xFFD4D0DC)
     val accent = AccentGreen
     val secondary = AccentBlue
-    val benchCol = CardBorder.copy(alpha = 0.65f)
+    val equipCol = Color(0xFF6B677B)
+    val boxHeight = if (compact) 76.dp else 145.dp
 
-    Box(modifier = modifier.fillMaxWidth().height(145.dp)) {
+    Box(modifier = modifier.fillMaxWidth().height(boxHeight)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
             val cx = w / 2f
-            val cy = h / 2f
 
-            drawRoundRect(color = bg, size = size, cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()))
-            drawRoundRect(color = benchCol, size = size, cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()), style = Stroke(2f))
+            drawRoundRect(color = bg, size = size, cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()))
+            drawLine(color = equipCol.copy(alpha = 0.65f), start = Offset(w * 0.12f, h * 0.86f), end = Offset(w * 0.88f, h * 0.86f), strokeWidth = 2.5f, cap = StrokeCap.Round)
 
-            // Dezenter Boden
-            drawLine(color = benchCol, start = Offset(w * 0.12f, h * 0.86f), end = Offset(w * 0.88f, h * 0.86f), strokeWidth = 3f)
+            val s = (h / 145f).coerceIn(0.55f, 1.25f)
 
             when (visualType) {
                 "PRESS" -> {
-                    // Schräg-/Flachbank + Drückbewegung nach oben
-                    drawLine(color = benchCol, start = Offset(cx - 55f, h * 0.72f), end = Offset(cx + 45f, h * 0.56f), strokeWidth = 10f, cap = StrokeCap.Round)
-                    drawCircle(color = bodyCol, radius = 12f, center = Offset(cx + 35f, h * 0.44f))
-                    drawLine(color = bodyCol, start = Offset(cx + 22f, h * 0.50f), end = Offset(cx - 32f, h * 0.65f), strokeWidth = 9f, cap = StrokeCap.Round)
-                    // Zielmuskel-Highlight (Brust/Schulter)
-                    drawCircle(color = accent, radius = 15f, center = Offset(cx + 8f, h * 0.53f))
-                    // Arme + Hantel nach oben
-                    drawLine(color = secondary, start = Offset(cx + 8f, h * 0.52f), end = Offset(cx + 8f, h * 0.22f), strokeWidth = 7f, cap = StrokeCap.Round)
-                    drawLine(color = accent, start = Offset(cx - 26f, h * 0.22f), end = Offset(cx + 42f, h * 0.22f), strokeWidth = 7f, cap = StrokeCap.Round)
-                    // Richtungspfeil hoch
-                    drawLine(color = accent, start = Offset(cx + 68f, h * 0.45f), end = Offset(cx + 68f, h * 0.20f), strokeWidth = 4f, cap = StrokeCap.Round)
+                    // Bank + Figur + hervorgehobene Brust/Schulter + Hantel
+                    drawLine(color = equipCol, start = Offset(cx - 46f * s, h * 0.72f), end = Offset(cx + 38f * s, h * 0.56f), strokeWidth = 7f * s, cap = StrokeCap.Round)
+                    drawCircle(color = figureCol, radius = 9.5f * s, center = Offset(cx + 30f * s, h * 0.44f))
+                    drawLine(color = figureCol, start = Offset(cx + 18f * s, h * 0.50f), end = Offset(cx - 26f * s, h * 0.66f), strokeWidth = 7f * s, cap = StrokeCap.Round)
+                    drawCircle(color = accent, radius = 11f * s, center = Offset(cx + 6f * s, h * 0.52f))
+                    drawLine(color = figureCol, start = Offset(cx + 6f * s, h * 0.52f), end = Offset(cx + 6f * s, h * 0.24f), strokeWidth = 5.5f * s, cap = StrokeCap.Round)
+                    drawLine(color = secondary, start = Offset(cx - 22f * s, h * 0.24f), end = Offset(cx + 34f * s, h * 0.24f), strokeWidth = 5.5f * s, cap = StrokeCap.Round)
                 }
                 "PULL_VERT" -> {
-                    // Stange oben + Zugbewegung nach unten
-                    drawLine(color = accent, start = Offset(cx - 58f, h * 0.16f), end = Offset(cx + 58f, h * 0.16f), strokeWidth = 7f, cap = StrokeCap.Round)
-                    drawCircle(color = bodyCol, radius = 12f, center = Offset(cx, h * 0.34f))
-                    drawLine(color = bodyCol, start = Offset(cx, h * 0.44f), end = Offset(cx, h * 0.72f), strokeWidth = 11f, cap = StrokeCap.Round)
-                    // Lat-Highlight links & rechts
-                    drawCircle(color = accent, radius = 14f, center = Offset(cx - 14f, h * 0.52f))
-                    drawCircle(color = accent, radius = 14f, center = Offset(cx + 14f, h * 0.52f))
-                    // Arme zur Stange
-                    drawLine(color = secondary, start = Offset(cx - 14f, h * 0.46f), end = Offset(cx - 34f, h * 0.18f), strokeWidth = 6f, cap = StrokeCap.Round)
-                    drawLine(color = secondary, start = Offset(cx + 14f, h * 0.46f), end = Offset(cx + 34f, h * 0.18f), strokeWidth = 6f, cap = StrokeCap.Round)
+                    drawLine(color = secondary, start = Offset(cx - 48f * s, h * 0.16f), end = Offset(cx + 48f * s, h * 0.16f), strokeWidth = 5.5f * s, cap = StrokeCap.Round)
+                    drawCircle(color = figureCol, radius = 9.5f * s, center = Offset(cx, h * 0.34f))
+                    drawLine(color = figureCol, start = Offset(cx, h * 0.44f), end = Offset(cx, h * 0.74f), strokeWidth = 8.5f * s, cap = StrokeCap.Round)
+                    drawCircle(color = accent, radius = 10.5f * s, center = Offset(cx - 11f * s, h * 0.52f))
+                    drawCircle(color = accent, radius = 10.5f * s, center = Offset(cx + 11f * s, h * 0.52f))
+                    drawLine(color = figureCol, start = Offset(cx - 11f * s, h * 0.46f), end = Offset(cx - 28f * s, h * 0.18f), strokeWidth = 5f * s, cap = StrokeCap.Round)
+                    drawLine(color = figureCol, start = Offset(cx + 11f * s, h * 0.46f), end = Offset(cx + 28f * s, h * 0.18f), strokeWidth = 5f * s, cap = StrokeCap.Round)
                 }
                 "ROW" -> {
-                    // Sitzendes Rudern / horizontaler Zug
-                    drawCircle(color = bodyCol, radius = 12f, center = Offset(cx + 22f, h * 0.32f))
-                    drawLine(color = bodyCol, start = Offset(cx + 22f, h * 0.44f), end = Offset(cx + 22f, h * 0.72f), strokeWidth = 11f, cap = StrokeCap.Round)
-                    drawLine(color = bodyCol, start = Offset(cx + 22f, h * 0.72f), end = Offset(cx - 36f, h * 0.72f), strokeWidth = 9f, cap = StrokeCap.Round)
-                    // Oberer Rücken Highlight
-                    drawCircle(color = accent, radius = 15f, center = Offset(cx + 26f, h * 0.50f))
-                    // Zugkabel nach vorne
-                    drawLine(color = secondary, start = Offset(cx + 16f, h * 0.50f), end = Offset(cx - 60f, h * 0.50f), strokeWidth = 6f, cap = StrokeCap.Round)
-                    drawCircle(color = accent, radius = 8f, center = Offset(cx - 62f, h * 0.50f))
+                    drawCircle(color = figureCol, radius = 9.5f * s, center = Offset(cx + 18f * s, h * 0.32f))
+                    drawLine(color = figureCol, start = Offset(cx + 18f * s, h * 0.44f), end = Offset(cx + 18f * s, h * 0.74f), strokeWidth = 8.5f * s, cap = StrokeCap.Round)
+                    drawLine(color = figureCol, start = Offset(cx + 18f * s, h * 0.74f), end = Offset(cx - 30f * s, h * 0.74f), strokeWidth = 7f * s, cap = StrokeCap.Round)
+                    drawCircle(color = accent, radius = 11.5f * s, center = Offset(cx + 22f * s, h * 0.50f))
+                    drawLine(color = secondary, start = Offset(cx + 14f * s, h * 0.50f), end = Offset(cx - 48f * s, h * 0.50f), strokeWidth = 5f * s, cap = StrokeCap.Round)
                 }
                 "SQUAT" -> {
-                    // Kniebeuge / Split Squat / Beinpresse
-                    drawCircle(color = bodyCol, radius = 12f, center = Offset(cx - 6f, h * 0.24f))
-                    drawLine(color = bodyCol, start = Offset(cx - 6f, h * 0.36f), end = Offset(cx - 18f, h * 0.58f), strokeWidth = 10f, cap = StrokeCap.Round)
-                    drawLine(color = secondary, start = Offset(cx - 18f, h * 0.58f), end = Offset(cx + 18f, h * 0.65f), strokeWidth = 10f, cap = StrokeCap.Round)
-                    drawLine(color = bodyCol, start = Offset(cx + 18f, h * 0.65f), end = Offset(cx + 10f, h * 0.84f), strokeWidth = 9f, cap = StrokeCap.Round)
-                    // Quads Highlight
-                    drawCircle(color = accent, radius = 16f, center = Offset(cx + 4f, h * 0.62f))
-                    drawLine(color = accent, start = Offset(cx - 34f, h * 0.34f), end = Offset(cx + 22f, h * 0.34f), strokeWidth = 6f, cap = StrokeCap.Round)
+                    drawCircle(color = figureCol, radius = 9.5f * s, center = Offset(cx - 6f * s, h * 0.24f))
+                    drawLine(color = figureCol, start = Offset(cx - 6f * s, h * 0.36f), end = Offset(cx - 16f * s, h * 0.58f), strokeWidth = 8f * s, cap = StrokeCap.Round)
+                    drawLine(color = figureCol, start = Offset(cx - 16f * s, h * 0.58f), end = Offset(cx + 16f * s, h * 0.65f), strokeWidth = 8f * s, cap = StrokeCap.Round)
+                    drawLine(color = figureCol, start = Offset(cx + 16f * s, h * 0.65f), end = Offset(cx + 10f * s, h * 0.84f), strokeWidth = 7f * s, cap = StrokeCap.Round)
+                    drawCircle(color = accent, radius = 12f * s, center = Offset(cx + 4f * s, h * 0.62f))
+                    drawLine(color = secondary, start = Offset(cx - 28f * s, h * 0.34f), end = Offset(cx + 18f * s, h * 0.34f), strokeWidth = 5f * s, cap = StrokeCap.Round)
                 }
                 "HINGE" -> {
-                    // RDL / Hip Hinge (gerader Rücken, Hüfte zurück)
-                    drawCircle(color = bodyCol, radius = 12f, center = Offset(cx + 32f, h * 0.36f))
-                    drawLine(color = bodyCol, start = Offset(cx + 22f, h * 0.42f), end = Offset(cx - 24f, h * 0.52f), strokeWidth = 10f, cap = StrokeCap.Round)
-                    drawLine(color = secondary, start = Offset(cx - 24f, h * 0.52f), end = Offset(cx - 14f, h * 0.84f), strokeWidth = 10f, cap = StrokeCap.Round)
-                    // Hamstrings / Glutes Highlight
-                    drawCircle(color = accent, radius = 16f, center = Offset(cx - 22f, h * 0.63f))
-                    // Hantel senkrecht vor den Schienbeinen
-                    drawLine(color = secondary, start = Offset(cx + 8f, h * 0.46f), end = Offset(cx + 8f, h * 0.72f), strokeWidth = 6f, cap = StrokeCap.Round)
-                    drawCircle(color = accent, radius = 11f, center = Offset(cx + 8f, h * 0.74f))
+                    drawCircle(color = figureCol, radius = 9.5f * s, center = Offset(cx + 26f * s, h * 0.36f))
+                    drawLine(color = figureCol, start = Offset(cx + 18f * s, h * 0.42f), end = Offset(cx - 20f * s, h * 0.52f), strokeWidth = 8f * s, cap = StrokeCap.Round)
+                    drawLine(color = figureCol, start = Offset(cx - 20f * s, h * 0.52f), end = Offset(cx - 12f * s, h * 0.84f), strokeWidth = 8f * s, cap = StrokeCap.Round)
+                    drawCircle(color = accent, radius = 12f * s, center = Offset(cx - 16f * s, h * 0.63f))
+                    drawLine(color = secondary, start = Offset(cx + 8f * s, h * 0.46f), end = Offset(cx + 8f * s, h * 0.72f), strokeWidth = 4.5f * s, cap = StrokeCap.Round)
+                    drawCircle(color = secondary, radius = 8f * s, center = Offset(cx + 8f * s, h * 0.74f))
                 }
                 "LATERAL" -> {
-                    // Seitheben seitlich
-                    drawCircle(color = bodyCol, radius = 12f, center = Offset(cx, h * 0.25f))
-                    drawLine(color = bodyCol, start = Offset(cx, h * 0.37f), end = Offset(cx, h * 0.78f), strokeWidth = 11f, cap = StrokeCap.Round)
-                    drawLine(color = secondary, start = Offset(cx - 64f, h * 0.42f), end = Offset(cx + 64f, h * 0.42f), strokeWidth = 7f, cap = StrokeCap.Round)
-                    drawCircle(color = accent, radius = 13f, center = Offset(cx - 16f, h * 0.42f))
-                    drawCircle(color = accent, radius = 13f, center = Offset(cx + 16f, h * 0.42f))
-                    drawCircle(color = accent, radius = 8f, center = Offset(cx - 64f, h * 0.42f))
-                    drawCircle(color = accent, radius = 8f, center = Offset(cx + 64f, h * 0.42f))
+                    drawCircle(color = figureCol, radius = 9.5f * s, center = Offset(cx, h * 0.25f))
+                    drawLine(color = figureCol, start = Offset(cx, h * 0.37f), end = Offset(cx, h * 0.80f), strokeWidth = 8.5f * s, cap = StrokeCap.Round)
+                    drawLine(color = secondary, start = Offset(cx - 50f * s, h * 0.42f), end = Offset(cx + 50f * s, h * 0.42f), strokeWidth = 5.5f * s, cap = StrokeCap.Round)
+                    drawCircle(color = accent, radius = 10f * s, center = Offset(cx - 13f * s, h * 0.42f))
+                    drawCircle(color = accent, radius = 10f * s, center = Offset(cx + 13f * s, h * 0.42f))
                 }
                 "CURL" -> {
-                    // Bizeps-Curl Bogen
-                    drawCircle(color = bodyCol, radius = 12f, center = Offset(cx - 18f, h * 0.26f))
-                    drawLine(color = bodyCol, start = Offset(cx - 18f, h * 0.38f), end = Offset(cx - 18f, h * 0.78f), strokeWidth = 11f, cap = StrokeCap.Round)
-                    drawLine(color = secondary, start = Offset(cx - 14f, h * 0.44f), end = Offset(cx + 2f, h * 0.62f), strokeWidth = 8f, cap = StrokeCap.Round)
-                    drawLine(color = secondary, start = Offset(cx + 2f, h * 0.62f), end = Offset(cx + 28f, h * 0.42f), strokeWidth = 8f, cap = StrokeCap.Round)
-                    drawCircle(color = accent, radius = 14f, center = Offset(cx - 2f, h * 0.52f))
-                    drawCircle(color = accent, radius = 9f, center = Offset(cx + 30f, h * 0.40f))
+                    drawCircle(color = figureCol, radius = 9.5f * s, center = Offset(cx - 16f * s, h * 0.26f))
+                    drawLine(color = figureCol, start = Offset(cx - 16f * s, h * 0.38f), end = Offset(cx - 16f * s, h * 0.80f), strokeWidth = 8.5f * s, cap = StrokeCap.Round)
+                    drawLine(color = figureCol, start = Offset(cx - 12f * s, h * 0.44f), end = Offset(cx + 2f * s, h * 0.62f), strokeWidth = 6f * s, cap = StrokeCap.Round)
+                    drawLine(color = secondary, start = Offset(cx + 2f * s, h * 0.62f), end = Offset(cx + 22f * s, h * 0.42f), strokeWidth = 6f * s, cap = StrokeCap.Round)
+                    drawCircle(color = accent, radius = 11f * s, center = Offset(cx - 2f * s, h * 0.52f))
                 }
                 "TRICEPS" -> {
-                    // Trizeps-Streckung
-                    drawCircle(color = bodyCol, radius = 12f, center = Offset(cx - 16f, h * 0.26f))
-                    drawLine(color = bodyCol, start = Offset(cx - 16f, h * 0.38f), end = Offset(cx - 16f, h * 0.78f), strokeWidth = 11f, cap = StrokeCap.Round)
-                    drawLine(color = secondary, start = Offset(cx - 12f, h * 0.42f), end = Offset(cx + 12f, h * 0.52f), strokeWidth = 8f, cap = StrokeCap.Round)
-                    drawLine(color = secondary, start = Offset(cx + 12f, h * 0.52f), end = Offset(cx + 18f, h * 0.76f), strokeWidth = 8f, cap = StrokeCap.Round)
-                    drawCircle(color = accent, radius = 14f, center = Offset(cx + 2f, h * 0.48f))
+                    drawCircle(color = figureCol, radius = 9.5f * s, center = Offset(cx - 14f * s, h * 0.26f))
+                    drawLine(color = figureCol, start = Offset(cx - 14f * s, h * 0.38f), end = Offset(cx - 14f * s, h * 0.80f), strokeWidth = 8.5f * s, cap = StrokeCap.Round)
+                    drawLine(color = figureCol, start = Offset(cx - 10f * s, h * 0.42f), end = Offset(cx + 10f * s, h * 0.52f), strokeWidth = 6f * s, cap = StrokeCap.Round)
+                    drawLine(color = secondary, start = Offset(cx + 10f * s, h * 0.52f), end = Offset(cx + 16f * s, h * 0.76f), strokeWidth = 6f * s, cap = StrokeCap.Round)
+                    drawCircle(color = accent, radius = 11f * s, center = Offset(cx + 2f * s, h * 0.48f))
                 }
                 "CALF" -> {
-                    // Wadenheben auf Erhöhung
-                    drawRect(color = benchCol, topLeft = Offset(cx - 28f, h * 0.76f), size = Size(56f, 12f))
-                    drawLine(color = bodyCol, start = Offset(cx, h * 0.24f), end = Offset(cx, h * 0.74f), strokeWidth = 12f, cap = StrokeCap.Round)
-                    drawCircle(color = accent, radius = 15f, center = Offset(cx + 6f, h * 0.60f))
+                    drawRect(color = equipCol, topLeft = Offset(cx - 22f * s, h * 0.76f), size = Size(44f * s, 9f * s))
+                    drawLine(color = figureCol, start = Offset(cx, h * 0.24f), end = Offset(cx, h * 0.74f), strokeWidth = 9f * s, cap = StrokeCap.Round)
+                    drawCircle(color = accent, radius = 11f * s, center = Offset(cx + 5f * s, h * 0.60f))
                 }
                 else -> {
-                    // Hüfte / Adduktion / Abduktion
-                    drawCircle(color = bodyCol, radius = 12f, center = Offset(cx, h * 0.26f))
-                    drawLine(color = bodyCol, start = Offset(cx, h * 0.38f), end = Offset(cx, h * 0.58f), strokeWidth = 11f, cap = StrokeCap.Round)
-                    drawLine(color = secondary, start = Offset(cx, h * 0.58f), end = Offset(cx - 32f, h * 0.82f), strokeWidth = 9f, cap = StrokeCap.Round)
-                    drawLine(color = secondary, start = Offset(cx, h * 0.58f), end = Offset(cx + 32f, h * 0.82f), strokeWidth = 9f, cap = StrokeCap.Round)
-                    drawCircle(color = accent, radius = 16f, center = Offset(cx, h * 0.62f))
+                    drawCircle(color = figureCol, radius = 9.5f * s, center = Offset(cx, h * 0.26f))
+                    drawLine(color = figureCol, start = Offset(cx, h * 0.38f), end = Offset(cx, h * 0.58f), strokeWidth = 8.5f * s, cap = StrokeCap.Round)
+                    drawLine(color = figureCol, start = Offset(cx, h * 0.58f), end = Offset(cx - 26f * s, h * 0.84f), strokeWidth = 7f * s, cap = StrokeCap.Round)
+                    drawLine(color = figureCol, start = Offset(cx, h * 0.58f), end = Offset(cx + 26f * s, h * 0.84f), strokeWidth = 7f * s, cap = StrokeCap.Round)
+                    drawCircle(color = accent, radius = 12f * s, center = Offset(cx, h * 0.62f))
                 }
             }
         }
         Text(
-            text = "Zielmuskel: $muscleGroup",
+            text = muscleGroup,
             style = MaterialTheme.typography.labelSmall,
-            color = AccentGreen,
+            color = AccentBlue,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(8.dp)
+                .padding(horizontal = 8.dp, vertical = 4.dp)
         )
     }
 }

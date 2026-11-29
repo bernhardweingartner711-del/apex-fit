@@ -11,10 +11,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.apexfit.app.data.DayExceptionEntity
+import com.apexfit.app.data.FoodLogEntity
 import com.apexfit.app.data.UserProfileEntity
 import com.apexfit.app.data.WeightLogEntity
 import com.apexfit.app.data.WorkoutSetEntity
@@ -106,7 +108,7 @@ private fun evaluateGoalCoach(
             reason = "Du hältst dein Gewicht stabil (~${"%.1f".format(currentWeightKg)} kg), hältst Protein hoch und verbesserst über Progression deine Form Richtung ${"%.0f".format(safeTargetKfa)}% KFA.",
             targetWeightKg = currentWeightKg,
             estimatedWeeks = 8,
-            actionTip = "Fokus: Erhaltungskalorien, ≥ 2,1 g Protein/kg und klare Steigerung im Training."
+            actionTip = "Fokus: Erhaltungskalorien, ≥ 2,0 g Protein/kg und klare Steigerung im Training."
         )
         kfaDiff > 1.2f || (goalId != "BULK" && currentKfa > bulkUpperLimit) -> {
             val kgToLose = (currentWeightKg - targetWeightForKfa).coerceAtLeast(1.0f)
@@ -119,7 +121,7 @@ private fun evaluateGoalCoach(
                 reason = "Dein aktueller KFA (${"%.0f".format(currentKfa)}%) liegt über deinem Ziel (${"%.0f".format(safeTargetKfa)}%). Ein kontrollierter Cut (-450 kcal/Tag) bringt dich in ca. $weeks Wochen auf ~${"%.1f".format(targetWeightForKfa)} kg.",
                 targetWeightKg = targetWeightForKfa,
                 estimatedWeeks = weeks,
-                actionTip = "Fokus: 2,4 g Protein/kg für Muskelerhalt, Gewichte im Gym schwer halten."
+                actionTip = "Fokus: 2,0 g Protein/kg, 0,8 g Fett/kg, Rest Kohlenhydrate."
             )
         }
         goalId == "BULK" && currentKfa > bulkUpperLimit -> {
@@ -145,7 +147,7 @@ private fun evaluateGoalCoach(
             reason = "Mit ${"%.0f".format(currentKfa)}% KFA hast du genügend Spielraum für gezielten Muskelaufbau. Zieltempo: +0,2 bis +0,3 kg pro Woche.",
             targetWeightKg = currentWeightKg + 3.0f,
             estimatedWeeks = 12,
-            actionTip = "Fokus: +250 kcal Überschuss, 2,1 g Protein/kg, bei ~${"%.0f".format(bulkUpperLimit)}% KFA neu prüfen."
+            actionTip = "Fokus: +250 kcal Überschuss, 2,0 g Protein/kg, 0,8 g Fett/kg, Rest Carbs."
         )
         else -> CoachRecommendation(
             phaseCode = "MAINTAIN",
@@ -185,7 +187,8 @@ fun CoachCalculatorScreen(
     profile: UserProfileEntity,
     weightLogs: List<WeightLogEntity>,
     allSets: List<WorkoutSetEntity>,
-    dayExceptions: List<DayExceptionEntity>
+    dayExceptions: List<DayExceptionEntity>,
+    recentFoodLogs: List<FoodLogEntity> = emptyList()
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("apex_coach_prefs", Context.MODE_PRIVATE) }
@@ -256,7 +259,15 @@ fun CoachCalculatorScreen(
         }
     }
 
-    // US-Navy Maßband KFA-Rechner Dialog
+    // 7-Tage Statistik-Daten wie in den MCI-Screenshots
+    val last7Dates = remember { (6 downTo 0).map { LocalDate.now().minusDays(it.toLong()) } }
+    val shortDayLabels = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+    val dayNumLabels = last7Dates.map { it.dayOfMonth.toString() }
+    val kcal7d = last7Dates.map { d -> recentFoodLogs.filter { it.date == d.toString() }.sumOf { it.calories }.toFloat() }
+    val prot7d = last7Dates.map { d -> recentFoodLogs.filter { it.date == d.toString() }.sumOf { it.protein.toDouble() }.toFloat() }
+    val carbs7d = last7Dates.map { d -> recentFoodLogs.filter { it.date == d.toString() }.sumOf { it.carbs.toDouble() }.toFloat() }
+    val fat7d = last7Dates.map { d -> recentFoodLogs.filter { it.date == d.toString() }.sumOf { it.fat.toDouble() }.toFloat() }
+
     if (showNavyDialog) {
         var waistStr by remember { mutableStateOf("84") }
         var neckStr by remember { mutableStateOf("38") }
@@ -276,7 +287,6 @@ fun CoachCalculatorScreen(
             title = { Text("KFA-Rechner (Maßband / Navy)") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Miss morgens entspannt am Bauchnabel & am schmalsten Punkt des Halses:", style = MaterialTheme.typography.bodySmall, color = MutedText)
                     OutlinedTextField(value = waistStr, onValueChange = { waistStr = it }, label = { Text("Bauchumfang (cm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     OutlinedTextField(value = neckStr, onValueChange = { neckStr = it }, label = { Text("Halsumfang (cm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     if (!isMale) {
@@ -312,22 +322,99 @@ fun CoachCalculatorScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Ziel-, KFA- & Leistungs-Coach
+        // 1. MCI-Stil Statistiken (Letzte 7 Tage: Gewicht, Kalorien, Proteine, Kohlenhydrate, Fette)
+        item {
+            val sortedWeights = remember(weightLogs) { weightLogs.sortedBy { it.date }.takeLast(7) }
+            val avgKcal = kcal7d.average().roundToInt()
+            val avgProt = prot7d.average().roundToInt()
+            val avgCarbs = carbs7d.average().roundToInt()
+            val avgFat = fat7d.average().roundToInt()
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("STATISTIKEN · LETZTE 7 TAGE", style = MaterialTheme.typography.labelMedium, color = MutedText)
+
+                McCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column {
+                                Text("Körpergewicht", style = MaterialTheme.typography.titleMedium)
+                                Text("Letzte 7 Tage", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                            }
+                            Text("${"%.1f".format(activeWeightKg)} kg >", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = AccentGreen)
+                        }
+                        ApexLineChart(
+                            values = sortedWeights.map { it.weightKg },
+                            labels = sortedWeights.map { it.date.takeLast(5) },
+                            lineColor = AccentGreen,
+                            unitSuffix = "kg"
+                        )
+                    }
+                }
+
+                McCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text("Kalorien", style = MaterialTheme.typography.titleMedium)
+                                Text("Letzte 7 Tage", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                            }
+                            Text("Ø $avgKcal / ${profile.targetCalories} kcal", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = AccentBlue, style = MaterialTheme.typography.labelMedium)
+                        }
+                        MciSevenDayBarChart(shortDayLabels, dayNumLabels, kcal7d, AccentBlue)
+                    }
+                }
+
+                McCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text("Proteine", style = MaterialTheme.typography.titleMedium)
+                                Text("Letzte 7 Tage", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                            }
+                            Text("Ø ${avgProt}g / ${profile.targetProtein}g", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = AccentAmber, style = MaterialTheme.typography.labelMedium)
+                        }
+                        MciSevenDayBarChart(shortDayLabels, dayNumLabels, prot7d, AccentAmber)
+                    }
+                }
+
+                McCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text("Kohlenhydrate", style = MaterialTheme.typography.titleMedium)
+                                Text("Letzte 7 Tage", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                            }
+                            Text("Ø ${avgCarbs}g / ${profile.targetCarbs}g", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = AccentGreen, style = MaterialTheme.typography.labelMedium)
+                        }
+                        MciSevenDayBarChart(shortDayLabels, dayNumLabels, carbs7d, AccentGreen)
+                    }
+                }
+
+                McCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text("Fette", style = MaterialTheme.typography.titleMedium)
+                                Text("Letzte 7 Tage", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                            }
+                            Text("Ø ${avgFat}g / ${profile.targetFat}g", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = AccentBlue, style = MaterialTheme.typography.labelMedium)
+                        }
+                        MciSevenDayBarChart(shortDayLabels, dayNumLabels, fat7d, AccentBlue)
+                    }
+                }
+            }
+        }
+
+        // 2. Ziel-, KFA- & Leistungs-Coach
         item {
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Ziel- & Leistungs-Coach", style = MaterialTheme.typography.titleMedium, color = AccentGreen)
-                        OutlinedButton(
-                            onClick = { showNavyDialog = true },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                        ) { Text("Maßband-KFA", style = MaterialTheme.typography.labelSmall) }
+                        OutlinedButton(onClick = { showNavyDialog = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
+                            Text("Maßband-KFA", style = MaterialTheme.typography.labelSmall)
+                        }
                     }
-                    Text(
-                        "Wähle dein Ziel – inkl. dynamischem Leistungs-Modus, der deine Kalorien automatisch mit Kraft- & Gewichtsentwicklung anpasst.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MutedText
-                    )
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         goalOptions.forEach { opt ->
@@ -338,16 +425,12 @@ fun CoachCalculatorScreen(
                                     targetKfa = if (isMale) opt.defaultTargetKfaMale else opt.defaultTargetKfaFemale
                                     prefs.edit().putString("goal_id", opt.id).putFloat("target_kfa", targetKfa).apply()
                                 },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isSelected) AccentGreen.copy(alpha = 0.20f) else SurfaceAlt,
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isSelected) AccentGreen.copy(alpha = 0.16f) else SurfaceAlt,
                                 border = BorderStroke(1.dp, if (isSelected) AccentGreen else CardBorder.copy(alpha = 0.45f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(
-                                    Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                                Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text(opt.title, fontWeight = FontWeight.Bold, color = if (isSelected) AccentGreen else OnBgColor, style = MaterialTheme.typography.labelLarge)
                                         Text(opt.subtitle, style = MaterialTheme.typography.bodySmall, color = MutedText)
@@ -404,7 +487,7 @@ fun CoachCalculatorScreen(
                                 Text("Ziel: ~${"%.1f".format(coachAdvice.targetWeightKg)} kg", style = MaterialTheme.typography.labelSmall, color = AccentGreen, fontWeight = FontWeight.Bold)
                                 Text("ca. ${coachAdvice.estimatedWeeks} Wo.", style = MaterialTheme.typography.labelSmall, color = AccentBlue)
                             }
-                            McXpBar(progress = goalProgress, color = coachColor, height = 10.dp)
+                            McXpBar(progress = goalProgress, color = coachColor, height = 8.dp)
                             Text(coachAdvice.actionTip, style = MaterialTheme.typography.labelSmall, color = MutedText)
                         }
                     }
@@ -450,20 +533,11 @@ fun CoachCalculatorScreen(
             }
         }
 
-        // 2. Gewichtskurve & Adaptiver Wochen-Check-in
+        // 3. Wochen-Check-in
         item {
-            val sortedWeights = remember(weightLogs) { weightLogs.sortedBy { it.date }.takeLast(21) }
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Gewichtsverlauf & Wochen-Check-in", style = MaterialTheme.typography.titleSmall, color = AccentBlue)
-
-                    ApexLineChart(
-                        values = sortedWeights.map { it.weightKg },
-                        labels = sortedWeights.map { it.date.takeLast(5) },
-                        lineColor = AccentBlue,
-                        unitSuffix = "kg"
-                    )
-
+                    Text("Wochen-Check-in", style = MaterialTheme.typography.titleSmall, color = AccentBlue)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
                             value = quickWeightInput,
@@ -478,7 +552,6 @@ fun CoachCalculatorScreen(
                             if (w != null && w > 30f) vm.logWeight(w)
                         }) { Text("Wiegen") }
                     }
-
                     McSlot(modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(checkIn.headline, fontWeight = FontWeight.Bold, color = AccentGreen)
@@ -488,18 +561,16 @@ fun CoachCalculatorScreen(
                             }
                         }
                     }
-
                     if (checkIn.suggestedCalorieChange != 0) {
-                        Button(
-                            onClick = { vm.applyCalorieDelta(checkIn.suggestedCalorieChange) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Empfehlung (${"%+d".format(checkIn.suggestedCalorieChange)} kcal) übernehmen") }
+                        Button(onClick = { vm.applyCalorieDelta(checkIn.suggestedCalorieChange) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Empfehlung (${"%+d".format(checkIn.suggestedCalorieChange)} kcal) übernehmen")
+                        }
                     }
                 }
             }
         }
 
-        // 3. Körperdaten, Alltags-Aktivität & Makro-Rechner
+        // 4. Körperdaten, Alltags-Aktivität & Makro-Rechner
         item {
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -538,8 +609,8 @@ fun CoachCalculatorScreen(
                             val isSelected = factor == selectedFactor
                             Surface(
                                 onClick = { activity = factor },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isSelected) AccentGreen.copy(alpha = 0.20f) else SurfaceAlt,
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isSelected) AccentGreen.copy(alpha = 0.16f) else SurfaceAlt,
                                 border = BorderStroke(1.dp, if (isSelected) AccentGreen else CardBorder.copy(alpha = 0.4f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
