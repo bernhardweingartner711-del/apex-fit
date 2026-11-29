@@ -511,7 +511,8 @@ data class MacroCalculationResult(
     val targetCalories: Int,
     val proteinGrams: Int,
     val carbsGrams: Int,
-    val fatGrams: Int
+    val fatGrams: Int,
+    val formulaUsed: String = "Mifflin-St Jeor"
 )
 
 object NutritionCalculator {
@@ -522,13 +523,24 @@ object NutritionCalculator {
         isMale: Boolean,
         activityMultiplier: Float,
         goalPhase: String,
-        performanceOffsetKcal: Int = 0
+        performanceOffsetKcal: Int = 0,
+        leanBodyMassKg: Float? = null,
+        bodyFatPercent: Float? = null
     ): MacroCalculationResult {
-        val bmr = if (isMale) {
-            (10f * weightKg + 6.25f * heightCm - 5f * age + 5f).roundToInt()
+        val effectiveLeanMass = leanBodyMassKg?.takeIf { it > 25f }
+            ?: bodyFatPercent?.takeIf { it in 4f..55f }?.let { weightKg * (1f - it / 100f) }
+
+        val (bmr, formulaUsed) = if (effectiveLeanMass != null && effectiveLeanMass > 25f) {
+            (370f + 21.6f * effectiveLeanMass).roundToInt() to "Katch-McArdle"
         } else {
-            (10f * weightKg + 6.25f * heightCm - 5f * age - 161f).roundToInt()
+            val mifflin = if (isMale) {
+                (10f * weightKg + 6.25f * heightCm - 5f * age + 5f).roundToInt()
+            } else {
+                (10f * weightKg + 6.25f * heightCm - 5f * age - 161f).roundToInt()
+            }
+            mifflin to "Mifflin-St Jeor"
         }
+
         val tdee = (bmr * activityMultiplier).roundToInt()
 
         val baseTarget = when (goalPhase) {
@@ -551,7 +563,8 @@ object NutritionCalculator {
             targetCalories = targetCalories,
             proteinGrams = proteinGrams,
             carbsGrams = carbsGrams,
-            fatGrams = fatGrams
+            fatGrams = fatGrams,
+            formulaUsed = formulaUsed
         )
     }
 }

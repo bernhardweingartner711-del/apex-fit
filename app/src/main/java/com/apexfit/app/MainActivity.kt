@@ -14,7 +14,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -28,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.apexfit.app.data.UserProfileEntity
 import com.apexfit.app.health.HealthSummary
@@ -246,8 +248,20 @@ private fun MiniGeminiDialog(
 @Composable
 fun ApexFitApp(vm: ApexViewModel = viewModel()) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val onboardingPrefs = remember { context.getSharedPreferences("apex_first_start_v40", Context.MODE_PRIVATE) }
     var showFirstStartDialog by remember { mutableStateOf(!onboardingPrefs.getBoolean("perms_asked", false)) }
+
+    // Synchronisiert Fitdays/Health Connect automatisch jedes Mal beim Öffnen oder Zurückkehren in die App
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                vm.refreshHealthConnect()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var showThemePicker by remember { mutableStateOf(false) }
@@ -289,7 +303,6 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
         vm.refreshHealthConnect()
     }
 
-    // Direkte Abfrage beim ersten Start: Kamera + Benachrichtigungen + Health Connect
     if (showFirstStartDialog) {
         AlertDialog(
             onDismissRequest = {

@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,13 +30,10 @@ import com.apexfit.app.data.UserProfileEntity
 import com.apexfit.app.data.WeightLogEntity
 import com.apexfit.app.data.WorkoutSetEntity
 import com.apexfit.app.domain.NutritionCalculator
-import com.apexfit.app.domain.ProgressAnalytics
 import com.apexfit.app.health.HealthSummary
 import java.io.File
 import java.io.FileOutputStream
 import java.time.LocalDate
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 private data class ProgressPhotoEntry(val file: File, val dateLabel: String)
 
@@ -106,14 +102,16 @@ fun CoachCalculatorScreen(
         }
     }
 
-    val calc = remember(weightStr, heightStr, ageStr, isMale, activity, phase) {
+    val calc = remember(weightStr, heightStr, ageStr, isMale, activity, phase, healthSummary.leanBodyMassKg, healthSummary.bodyFatPercent, currentKfa) {
         NutritionCalculator.calculate(
             weightKg = weightStr.replace(",", ".").toFloatOrNull() ?: activeWeightKg,
             heightCm = heightStr.toIntOrNull() ?: profile.heightCm,
             age = ageStr.toIntOrNull() ?: profile.age,
             isMale = isMale,
             activityMultiplier = activity,
-            goalPhase = phase
+            goalPhase = phase,
+            leanBodyMassKg = healthSummary.leanBodyMassKg,
+            bodyFatPercent = healthSummary.bodyFatPercent ?: currentKfa
         )
     }
 
@@ -152,14 +150,13 @@ fun CoachCalculatorScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Körperwerte automatisch aus Health Connect + direktes Kamera-KFA-Foto
         item {
             McCard(borderColor = AccentGreen.copy(alpha = 0.6f)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Körperdaten (Health Connect)", style = MaterialTheme.typography.titleMedium, color = AccentGreen)
-                            Text("Automatisch synchronisiert", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                            Text("Aktualisiert sich automatisch beim Öffnen", style = MaterialTheme.typography.bodySmall, color = MutedText)
                         }
                         FilledTonalButton(onClick = { kfaCameraLauncher.launch(null) }) {
                             Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -201,7 +198,6 @@ fun CoachCalculatorScreen(
             }
         }
 
-        // 2. Progress-Fotos (direkt per Kamera hinzufügen & Verlauf ansehen)
         item {
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -245,13 +241,15 @@ fun CoachCalculatorScreen(
             }
         }
 
-        // 3. Kalorienziel & Berechnung (ohne manuellen Schlaf 23h & ohne Koffein-Limit)
         item {
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Kalorienziel & Berechnung", style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Kalorienziel & Berechnung", style = MaterialTheme.typography.titleMedium)
+                        Text(calc.formulaUsed, style = MaterialTheme.typography.labelSmall, color = AccentGreen)
+                    }
                     Text(
-                        "Grundumsatz (${calc.bmr} kcal) × Aktivität (${"%.2f".format(activity)}) = ${calc.tdee} kcal. Mit deiner Phase ergibt das ${calc.targetCalories} kcal. Proteine: 2,0 g/kg, Fette: 0,8 g/kg, Rest Kohlenhydrate.",
+                        "Formel: ${calc.formulaUsed}. Grundumsatz (${calc.bmr} kcal) × Aktivität (${"%.2f".format(activity)}) = ${calc.tdee} kcal. Mit deiner Phase ergibt das ${calc.targetCalories} kcal. Proteine: 2,0 g/kg, Fette: 0,8 g/kg, Rest Kohlenhydrate.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MutedText
                     )
@@ -309,7 +307,6 @@ fun CoachCalculatorScreen(
             }
         }
 
-        // 4. 7-Tage-Statistiken
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("STATISTIKEN · LETZTE 7 TAGE", style = MaterialTheme.typography.labelMedium, color = MutedText)

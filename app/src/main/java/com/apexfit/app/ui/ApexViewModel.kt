@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.apexfit.app.data.*
 import com.apexfit.app.domain.HabitStreakEngine
+import com.apexfit.app.domain.NutritionCalculator
 import com.apexfit.app.health.HealthConnectManager
 import com.apexfit.app.health.HealthSummary
 import com.apexfit.app.network.BodyFatPhotoEstimate
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 data class RestTimerState(
@@ -211,15 +213,53 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     fun shiftNutritionDate(days: Long) { _selectedNutritionDate.value = _selectedNutritionDate.value.plusDays(days) }
     fun resetNutritionDateToToday() { _selectedNutritionDate.value = LocalDate.now() }
 
+    /**
+     * Liest Fitdays-Werte aus Health Connect aus und passt Kalorien & Makros
+     * automatisch per Katch-McArdle (Magermasse / KFA) an, sobald neue Werte vorliegen.
+     */
     fun refreshHealthConnect() {
         viewModelScope.launch {
             val summary = healthManager.readTodaySummary()
             _healthSummary.value = summary
-            summary.latestWeightKg?.let { w ->
+
+            val currentProf = profile.value
+            val latestWeight = summary.latestWeightKg?.takeIf { it > 30f } ?: currentProf.weightKg
+            val hasNewWeight = summary.latestWeightKg != null && summary.latestWeightKg > 30f
+
+            if (hasNewWeight) {
                 val alreadyLoggedToday = weightLogs.value.any { it.date == todayStr }
-                if (!alreadyLoggedToday && w > 30f) {
-                    dao.insertWeightLog(WeightLogEntity(date = todayStr, weightKg = w))
-                    dao.upsertProfile(profile.value.copy(weightKg = w))
+                if (!alreadyLoggedToday) {
+                    dao.insertWeightLog(WeightLogEntity(date = todayStr, weightKg = latestWeight))
+                }
+            }
+
+            if (summary.leanBodyMassKg != null || summary.bodyFatPercent != null || hasNewWeight) {
+                val autoCalc = NutritionCalculator.calculate(
+                    weightKg = latestWeight,
+                    heightCm = currentProf.heightCm,
+                    age = currentProf.age,
+                    isMale = currentProf.isMale,
+                    activityMultiplier = currentProf.activityMultiplier,
+                    goalPhase = currentProf.goalPhase,
+                    leanBodyMassKg = summary.leanBodyMassKg,
+                    bodyFatPercent = summary.bodyFatPercent
+                )
+                val changed = abs(currentProf.weightKg - latestWeight) >= 0.05f ||
+                    currentProf.targetCalories != autoCalc.targetCalories ||
+                    currentProf.targetProtein != autoCalc.proteinGrams ||
+                    currentProf.targetCarbs != autoCalc.carbsGrams ||
+                    currentProf.targetFat != autoCalc.fatGrams
+
+                if (changed) {
+                    dao.upsertProfile(
+                        currentProf.copy(
+                            weightKg = latestWeight,
+                            targetCalories = autoCalc.targetCalories,
+                            targetProtein = autoCalc.proteinGrams,
+                            targetCarbs = autoCalc.carbsGrams,
+                            targetFat = autoCalc.fatGrams
+                        )
+                    )
                 }
             }
         }
@@ -390,9 +430,29 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     fun logWeight(weightKg: Float) {
         viewModelScope.launch {
             dao.insertWeightLog(WeightLogEntity(date = todayStr, weightKg = weightKg))
-            dao.upsertProfile(profile.value.copy(weightKg = weightKg))
+            val prof = profile.value
+            val summary = _healthSummary.value
+            val recalc = NutritionCalculator.calculate(
+                weightKg = weightKg,
+                heightCm = prof.heightCm,
+                age = prof.age,
+                isMale = prof.isMale,
+                activityMultiplier = prof.activityMultiplier,
+                goalPhase = prof.goalPhase,
+                leanBodyMassKg = summary.leanBodyMassKg,
+                bodyFatPercent = summary.bodyFatPercent
+            )
+            dao.upsertProfile(
+                prof.copy(
+                    weightKg = weightKg,
+                    targetCalories = recalc.targetCalories,
+                    targetProtein = recalc.proteinGrams,
+                    targetCarbs = recalc.carbsGrams,
+                    targetFat = recalc.fatGrams
+                )
+            )
             healthManager.writeWeightKg(weightKg)
-            _statusBanner.value = "Gewicht gespeichert"
+            _statusBanner.value = "Gewicht gespeichert (${recalc.formulaUsed})"
         }
     }
 
@@ -449,10 +509,10 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearImportedRecipe() { _importedRecipe.value = null }
-    fun addRecipeToShoppingList(recipe: RecipeEntity) { /* Einkauf entfernt */ }
+    fun addRecipeToShoppingList(recipe: RecipeEntity) { }
     fun toggleShoppingItem(item: ShoppingItemEntity) { viewModelScope.launch { dao.updateShoppingItem(item.copy(isChecked = !item.isChecked)) } }
     fun clearCheckedShoppingItems() { viewModelScope.launch { dao.clearCheckedShoppingItems() } }
-    fun addManualShoppingItem(text: String) { /* Einkauf entfernt */ }
+    fun addManualShoppingItem(text: String) { }
 
     fun lookupBarcode(barcode: String) {
         viewModelScope.launch {
