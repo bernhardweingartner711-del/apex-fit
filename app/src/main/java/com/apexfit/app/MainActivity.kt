@@ -1,6 +1,7 @@
 package com.apexfit.app
 
 import android.Manifest
+import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -87,7 +88,7 @@ private data class LocalSplitProposal(
 private fun detectLocalSplitProposal(userText: String): LocalSplitProposal? {
     val lower = userText.lowercase()
     val detectedSplit: String? = when {
-        lower.contains("ppl") || lower.contains("push pull legs") || lower.contains("push / pull / legs") -> "PPL"
+        lower.contains("ppl") || lower.contains("push pull legs") -> "PPL"
         lower.contains("3x") || lower.contains("ganzkörper") || lower.contains("ganzkoerper") -> "GK_3X"
         lower.contains("upper") || lower.contains("lower") || lower.contains("ul_gk") -> "UL_GK"
         lower.contains("pp_gk") || lower.contains("push / pull / gk") -> "PP_GK"
@@ -98,7 +99,6 @@ private fun detectLocalSplitProposal(userText: String): LocalSplitProposal? {
         lower.contains("quad") || lower.contains("weniger") || lower.contains("mehr") || lower.contains("satz")
 
     if (detectedSplit == null && !hasFocus) return null
-
     val splitLabel = when (detectedSplit) {
         "PPL" -> "Push / Pull / Legs"
         "GK_3X" -> "3x Ganzkörper"
@@ -106,13 +106,9 @@ private fun detectLocalSplitProposal(userText: String): LocalSplitProposal? {
         "PP_GK" -> "Push / Pull / GK"
         else -> "Aktueller Split"
     }
-    val summary = if (detectedSplit != null && hasFocus) {
-        "Auf $splitLabel wechseln & Fokus anwenden"
-    } else if (detectedSplit != null) {
-        "Split auf $splitLabel wechseln"
-    } else {
-        "Satzvolumen auf Wunsch-Fokus anpassen"
-    }
+    val summary = if (detectedSplit != null && hasFocus) "Auf $splitLabel wechseln & Fokus anwenden"
+    else if (detectedSplit != null) "Split auf $splitLabel wechseln"
+    else "Satzvolumen auf Wunsch-Fokus anpassen"
     return LocalSplitProposal(detectedSplit, if (hasFocus) userText else null, summary)
 }
 
@@ -130,10 +126,7 @@ private fun SmoothAssistantBubble(
     splitAction: LocalSplitProposal?,
     onApplySplitProposal: (LocalSplitProposal) -> Unit
 ) {
-    var visibleCount by remember(text, animateTyping) {
-        mutableIntStateOf(if (animateTyping) 1 else text.length)
-    }
-
+    var visibleCount by remember(text, animateTyping) { mutableIntStateOf(if (animateTyping) 1 else text.length) }
     LaunchedEffect(text, animateTyping) {
         if (animateTyping) {
             visibleCount = 1
@@ -141,28 +134,19 @@ private fun SmoothAssistantBubble(
                 delay(18L)
                 visibleCount = (visibleCount + 3).coerceAtMost(text.length)
             }
-        } else {
-            visibleCount = text.length
-        }
+        } else visibleCount = text.length
     }
-
-    val shownText = text.take(visibleCount)
-    val finishedTyping = visibleCount >= text.length
-
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = CardBg,
         border = BorderStroke(1.dp, CardBorder.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Mini-Gemini", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AccentGreen)
-            Text(shownText, style = MaterialTheme.typography.bodyMedium, color = OnBgColor)
-            if (finishedTyping && splitAction != null) {
-                FilledTonalButton(
-                    onClick = { onApplySplitProposal(splitAction) },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
+            Text(text.take(visibleCount), style = MaterialTheme.typography.bodyMedium, color = OnBgColor)
+            if (visibleCount >= text.length && splitAction != null) {
+                FilledTonalButton(onClick = { onApplySplitProposal(splitAction) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                     Text(splitAction.summaryLabel, style = MaterialTheme.typography.labelSmall)
                 }
             }
@@ -186,133 +170,59 @@ private fun MiniGeminiDialog(
 
     val messages = remember {
         mutableStateListOf(
-            MiniChatMessage(
-                role = "assistant",
-                fullText = "Wir können deinen Split (UL/GK, PPL, PP/GK, 3x GK) und dein Satzvolumen besprechen oder direkt anpassen.",
-                animateTyping = false
-            )
-        )
-    }
-
-    val quickPrompts = remember {
-        listOf(
-            "Wechsle auf Push / Pull / Legs",
-            "Mehr Rücken, Schultern & Trizeps",
-            "Welcher Split passt zu mir?",
-            "Wie entsteht mein Kalorienziel?"
+            MiniChatMessage("assistant", "Wir können deinen Split (UL/GK, PPL, PP/GK, 3x GK) und dein Satzvolumen besprechen oder direkt anpassen.")
         )
     }
 
     val contextSummary = remember(profile, todayKcal, todayProteinG, todayCaffeineMg, healthSummary) {
-        buildString {
-            append("Split: ${profile.activeSplit}, Gewicht: ${profile.weightKg} kg, Ziel: ${profile.targetCalories} kcal. ")
-            append("Heute: $todayKcal kcal, ${todayProteinG.roundToInt()}g Proteine, ${todayCaffeineMg}mg Koffein.")
-            if (healthSummary.hasPermissions) append(" Schritte: ${healthSummary.todaySteps}.")
-        }
+        "Split: ${profile.activeSplit}, Gewicht: ${profile.weightKg} kg, Ziel: ${profile.targetCalories} kcal. Heute: $todayKcal kcal, ${todayProteinG.roundToInt()} g Proteine, ${todayCaffeineMg} mg Koffein."
     }
 
     fun sendQuestion(rawQuestion: String) {
         val q = rawQuestion.trim()
         if (q.isEmpty() || isThinking) return
-        messages.add(MiniChatMessage("user", q, animateTyping = false))
+        messages.add(MiniChatMessage("user", q))
         inputText = ""
         isThinking = true
-
         val proposal = detectLocalSplitProposal(q)
-        val wantsDirectChange = q.lowercase().contains("wechsel") ||
-            q.lowercase().contains("änder") ||
-            q.lowercase().contains("aender") ||
-            q.lowercase().contains("stell") ||
-            q.lowercase().contains("mach ") ||
-            q.lowercase().contains("mehr ") ||
-            q.lowercase().contains("weniger ")
-
-        val historySnapshot = messages.dropLast(1).map { it.role to it.fullText }
+        val wantsDirect = q.lowercase().contains("wechsel") || q.lowercase().contains("änder") || q.lowercase().contains("mehr ") || q.lowercase().contains("weniger ")
+        val history = messages.dropLast(1).map { it.role to it.fullText }
         scope.launch {
-            val replyText = NutritionAiService.askFitnessCoachAssistant(
-                question = q,
-                contextSummary = contextSummary,
-                chatHistory = historySnapshot
-            )
-            if (wantsDirectChange && proposal != null) {
-                onApplySplitProposal(proposal)
-            }
-            messages.add(
-                MiniChatMessage(
-                    role = "assistant",
-                    fullText = replyText,
-                    splitAction = if (wantsDirectChange) null else proposal,
-                    animateTyping = true
-                )
-            )
+            val replyText = NutritionAiService.askFitnessCoachAssistant(q, contextSummary, history)
+            if (wantsDirect && proposal != null) onApplySplitProposal(proposal)
+            messages.add(MiniChatMessage("assistant", replyText, if (wantsDirect) null else proposal, animateTyping = true))
             isThinking = false
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier.fillMaxSize().imePadding().padding(10.dp),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(22.dp),
             color = DarkBg,
             border = BorderStroke(1.dp, CardBorder.copy(alpha = 0.5f))
         ) {
             Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text("MINI-GEMINI", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = AccentGreen, style = MaterialTheme.typography.titleSmall)
-                        Text("Split: ${profile.activeSplit}", style = MaterialTheme.typography.bodySmall, color = MutedText)
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Schließen", tint = OnBgColor)
-                    }
+                    Text("MINI-GEMINI", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = AccentGreen, style = MaterialTheme.typography.titleSmall)
+                    IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = "Schließen", tint = OnBgColor) }
                 }
-
                 HorizontalDivider(color = CardBorder.copy(alpha = 0.35f))
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(quickPrompts) { prompt ->
-                        AssistChip(
-                            onClick = { sendQuestion(prompt) },
-                            enabled = !isThinking,
-                            label = { Text(prompt, style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
-                }
-
                 LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(messages) { msg ->
                         if (msg.role == "user") {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = SurfaceAlt,
-                                border = BorderStroke(1.dp, CardBorder.copy(alpha = 0.35f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Surface(shape = RoundedCornerShape(16.dp), color = SurfaceAlt, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp)) {
                                     Text("Du", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AccentBlue)
                                     Text(msg.fullText, style = MaterialTheme.typography.bodyMedium, color = OnBgColor)
                                 }
                             }
                         } else {
-                            SmoothAssistantBubble(
-                                text = msg.fullText,
-                                animateTyping = msg.animateTyping,
-                                splitAction = msg.splitAction,
-                                onApplySplitProposal = onApplySplitProposal
-                            )
+                            SmoothAssistantBubble(msg.fullText, msg.animateTyping, msg.splitAction, onApplySplitProposal)
                         }
                     }
-
-                    if (isThinking) {
-                        item {
-                            Text("Überlegt...", style = MaterialTheme.typography.bodySmall, color = MutedText, modifier = Modifier.padding(4.dp))
-                        }
-                    }
+                    if (isThinking) item { Text("Überlegt...", style = MaterialTheme.typography.bodySmall, color = MutedText) }
                 }
-
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = inputText,
@@ -323,10 +233,7 @@ private fun MiniGeminiDialog(
                         keyboardActions = KeyboardActions(onSend = { sendQuestion(inputText) }),
                         modifier = Modifier.weight(1f)
                     )
-                    FilledIconButton(
-                        onClick = { sendQuestion(inputText) },
-                        enabled = inputText.isNotBlank() && !isThinking
-                    ) {
+                    FilledIconButton(onClick = { sendQuestion(inputText) }, enabled = inputText.isNotBlank() && !isThinking) {
                         Icon(Icons.Default.Send, contentDescription = "Senden")
                     }
                 }
@@ -339,6 +246,9 @@ private fun MiniGeminiDialog(
 @Composable
 fun ApexFitApp(vm: ApexViewModel = viewModel()) {
     val context = LocalContext.current
+    val onboardingPrefs = remember { context.getSharedPreferences("apex_first_start_v40", Context.MODE_PRIVATE) }
+    var showFirstStartDialog by remember { mutableStateOf(!onboardingPrefs.getBoolean("perms_asked", false)) }
+
     var selectedTab by remember { mutableIntStateOf(0) }
     var showThemePicker by remember { mutableStateOf(false) }
     var showMiniGemini by remember { mutableStateOf(false) }
@@ -371,22 +281,52 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(statusBanner) {
-        statusBanner?.let {
-            snackbarHostState.showSnackbar(it)
-            vm.clearBanner()
-        }
+        statusBanner?.let { snackbarHostState.showSnackbar(it); vm.clearBanner() }
     }
 
-    val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
+    val multiPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
     val healthPermLauncher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
         vm.refreshHealthConnect()
+    }
+
+    // Direkte Abfrage beim ersten Start: Kamera + Benachrichtigungen + Health Connect
+    if (showFirstStartDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                onboardingPrefs.edit().putBoolean("perms_asked", true).apply()
+                showFirstStartDialog = false
+            },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = CardBg,
+            title = { Text("Willkommen bei APEX FIT", color = AccentGreen, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Damit Kamera-Scans (Mahlzeiten, Barcode, Progress-Fotos) und automatische Körperdaten (Gewicht, KFA, Muskelmasse) direkt funktionieren, erlaube bitte Kamera-Zugriff und verbinde Health Connect.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = OnBgColor
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onboardingPrefs.edit().putBoolean("perms_asked", true).apply()
+                    showFirstStartDialog = false
+                    val perms = buildList {
+                        add(Manifest.permission.CAMERA)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
+                    }.toTypedArray()
+                    multiPermLauncher.launch(perms)
+                    if (healthSummary.isAvailable && !healthSummary.hasPermissions) {
+                        healthPermLauncher.launch(vm.healthManager.requiredPermissions)
+                    }
+                }) { Text("Rechte & Health Connect verbinden") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    onboardingPrefs.edit().putBoolean("perms_asked", true).apply()
+                    showFirstStartDialog = false
+                }) { Text("Später") }
+            }
+        )
     }
 
     if (showMiniGemini) {
@@ -396,9 +336,9 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
             todayProteinG = todayFoodLogs.sumOf { it.protein.toDouble() }.toFloat(),
             todayCaffeineMg = todayCaffeineLogs.sumOf { it.amountMg },
             healthSummary = healthSummary,
-            onApplySplitProposal = { proposal ->
-                proposal.newSplitCode?.let { vm.setActiveSplit(it) }
-                proposal.focusPrompt?.let { vm.applyAiTrainingCoachPlan(it) }
+            onApplySplitProposal = { p ->
+                p.newSplitCode?.let { vm.setActiveSplit(it) }
+                p.focusPrompt?.let { vm.applyAiTrainingCoachPlan(it) }
             },
             onDismiss = { showMiniGemini = false }
         )
@@ -407,7 +347,7 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
     if (showThemePicker) {
         AlertDialog(
             onDismissRequest = { showThemePicker = false },
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(22.dp),
             containerColor = CardBg,
             title = { Text("Design wählen", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold) },
             text = {
@@ -416,30 +356,17 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                         val isSelected = ApexThemeState.activeTheme == theme
                         val p = theme.palette
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(16.dp),
                             color = p.cardBg,
                             border = BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) p.accentGreen else p.cardBorder.copy(alpha = 0.65f)),
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                ApexThemeState.select(context, theme)
-                                showThemePicker = false
-                            }
+                            modifier = Modifier.fillMaxWidth().clickable { ApexThemeState.select(context, theme); showThemePicker = false }
                         ) {
                             Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Box(Modifier.size(12.dp).background(p.accentGreen, RoundedCornerShape(4.dp)).border(1.dp, p.darkBg))
-                                        Box(Modifier.size(12.dp).background(p.accentBlue, RoundedCornerShape(4.dp)).border(1.dp, p.darkBg))
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Box(Modifier.size(12.dp).background(p.cardBorder, RoundedCornerShape(4.dp)).border(1.dp, p.darkBg))
-                                        Box(Modifier.size(12.dp).background(p.accentAmber, RoundedCornerShape(4.dp)).border(1.dp, p.darkBg))
-                                    }
-                                }
                                 Column(Modifier.weight(1f)) {
-                                    Text(theme.displayName, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = if (isSelected) p.accentGreen else p.onBg, style = MaterialTheme.typography.labelLarge)
+                                    Text(theme.displayName, fontWeight = FontWeight.Bold, color = if (isSelected) p.accentGreen else p.onBg)
                                     Text(theme.subtitle, style = MaterialTheme.typography.bodySmall, color = p.mutedText)
                                 }
-                                if (isSelected) Icon(Icons.Default.Check, contentDescription = null, tint = p.accentGreen, modifier = Modifier.size(18.dp))
+                                if (isSelected) Icon(Icons.Default.Check, contentDescription = null, tint = p.accentGreen)
                             }
                         }
                     }
@@ -461,11 +388,8 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                             Spacer(Modifier.width(8.dp))
                             AssistChip(
                                 onClick = {
-                                    if (!healthSummary.hasPermissions && healthSummary.isAvailable) {
-                                        healthPermLauncher.launch(vm.healthManager.requiredPermissions)
-                                    } else {
-                                        vm.refreshHealthConnect()
-                                    }
+                                    if (!healthSummary.hasPermissions && healthSummary.isAvailable) healthPermLauncher.launch(vm.healthManager.requiredPermissions)
+                                    else vm.refreshHealthConnect()
                                 },
                                 label = { Text(if (healthSummary.hasPermissions) "HC ✓" else "Health", style = MaterialTheme.typography.labelSmall) }
                             )
@@ -487,7 +411,7 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBg)
                 )
-                HorizontalDivider(thickness = 1.dp, color = CardBorder.copy(alpha = 0.45f))
+                HorizontalDivider(thickness = 1.dp, color = CardBorder.copy(alpha = 0.4f))
             }
         },
         bottomBar = {
@@ -495,8 +419,8 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                 containerColor = CardBg,
                 modifier = Modifier
                     .padding(horizontal = 10.dp, vertical = 6.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .border(1.dp, CardBorder.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(26.dp))
+                    .border(1.dp, CardBorder.copy(alpha = 0.5f), RoundedCornerShape(26.dp))
             ) {
                 @Composable
                 fun NavItem(idx: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
@@ -504,22 +428,13 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                         selected = selectedTab == idx,
                         onClick = { selectedTab = idx },
                         icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                        label = {
-                            Text(
-                                text = label,
-                                fontSize = 10.sp,
-                                lineHeight = 12.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Clip
-                            )
-                        }
+                        label = { Text(label, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip) }
                     )
                 }
                 NavItem(0, Icons.Default.Dashboard, "Heute")
                 NavItem(1, Icons.Default.FitnessCenter, "Training")
                 NavItem(2, Icons.Default.Restaurant, "Essen")
-                NavItem(3, Icons.Default.Tune, "Coach")
+                NavItem(3, Icons.Default.Insights, "Fortschritt")
             }
         }
     ) { innerPadding ->
@@ -539,8 +454,7 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                     onConnectHealth = { healthPermLauncher.launch(vm.healthManager.requiredPermissions) },
                     onNavigateToTab = { target ->
                         selectedTab = when (target) {
-                            1 -> 1
-                            2 -> 1
+                            1, 2 -> 1
                             3 -> 2
                             else -> 3
                         }
@@ -575,7 +489,8 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                     weightLogs = weightLogs,
                     allSets = allSets,
                     dayExceptions = dayExceptions,
-                    recentFoodLogs = recentFoodLogs
+                    recentFoodLogs = recentFoodLogs,
+                    healthSummary = healthSummary
                 )
             }
         }
