@@ -465,7 +465,7 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                     dayExceptions = dayExceptions,
                     healthSummary = healthSummary,
                     onConnectHealth = { healthPermLauncher.launch(vm.healthManager.requiredPermissions) },
-                    onNavigateToTab = { target ->
+                    onNavigateToTab = { target: Int ->
                         selectedTab = when (target) {
                             1, 2 -> 1
                             3 -> 2
