@@ -11,6 +11,10 @@
     <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
     <uses-permission android:name="android.permission.health.WRITE_WEIGHT" />
+    <uses-permission android:name="android.permission.health.READ_BODY_FAT" />
+    <uses-permission android:name="android.permission.health.READ_LEAN_BODY_MASS" />
+    <uses-permission android:name="android.permission.health.READ_BONE_MASS" />
+    <uses-permission android:name="android.permission.health.READ_BASAL_METABOLIC_RATE" />
     <uses-permission android:name="android.permission.health.READ_HYDRATION" />
     <uses-permission android:name="android.permission.health.WRITE_HYDRATION" />
     <uses-permission android:name="android.permission.health.READ_NUTRITION" />
@@ -24,16 +28,20 @@
     <application
         android:allowBackup="true"
         android:icon="@drawable/ic_apex_logo"
+        android:roundIcon="@drawable/ic_apex_logo"
         android:label="APEX FIT"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
         <activity
-            android:name=".MainActivity"
-            android:exported="true">
+            android:name="com.apexfit.app.MainActivity"
+            android:label="APEX FIT"
+            android:enabled="true"
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.action.LAUNCHER" />
+                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
@@ -41,9 +49,9 @@
         </activity>
 
         <activity-alias
-            android:name="ViewPermissionUsageActivity"
+            android:name=".ViewPermissionUsageActivity"
             android:exported="true"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.apexfit.app.MainActivity"
             android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
@@ -52,7 +60,7 @@
         </activity-alias>
 
         <receiver
-            android:name=".timer.RestTimerCancelReceiver"
+            android:name="com.apexfit.app.timer.RestTimerCancelReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.apexfit.app.ACTION_CANCEL_REST_TIMER" />
@@ -60,7 +68,7 @@
         </receiver>
 
         <receiver
-            android:name=".widget.ApexWidgetProvider"
+            android:name="com.apexfit.app.widget.ApexWidgetProvider"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
