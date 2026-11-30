@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -33,8 +36,23 @@ jobs:
             gradle assembleDebug --stacktrace
           fi
 
-      - name: Upload APEX FIT APK
+      - name: Prepare APK for Direct Download
+        run: cp app/build/outputs/apk/debug/app-debug.apk ApexFit-latest.apk
+
+      - name: Publish Direct APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BUILD_TIME=$(date +'%d.%m.%Y %H:%M UTC')
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest ApexFit-latest.apk --clobber
+            gh release edit latest --title "APEX FIT (Aktuellste Version)" --notes "Automatisch gebaut am ${BUILD_TIME} (Commit ${GITHUB_SHA::7})."
+          else
+            gh release create latest ApexFit-latest.apk --title "APEX FIT (Aktuellste Version)" --notes "Automatisch gebaut am ${BUILD_TIME} (Commit ${GITHUB_SHA::7})."
+          fi
+
+      - name: Upload APEX FIT APK Artifact (Backup)
         uses: actions/upload-artifact@v4
         with:
-          name: ApexFit-v2-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: ApexFit-latest-APK
+          path: ApexFit-latest.apk
