@@ -13,11 +13,14 @@ android {
         applicationId = "com.apexfit.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 4
-        versionName = "3.0.0"
+
+        val apexBuildNumber = (project.findProperty("APEX_BUILD_ID") as? String)?.toIntOrNull() ?: 0
+        versionCode = apexBuildNumber.coerceAtLeast(10)
+        versionName = "4.8.$apexBuildNumber"
 
         val geminiKey = project.findProperty("GEMINI_API_KEY") as? String ?: ""
         buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey\"")
+        buildConfigField("int", "APEX_BUILD_NUMBER", "$apexBuildNumber")
     }
 
     buildTypes {

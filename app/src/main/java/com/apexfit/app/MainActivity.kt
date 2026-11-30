@@ -43,7 +43,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.apexfit.app.data.UserProfileEntity
 import com.apexfit.app.health.HealthSummary
+import com.apexfit.app.network.AppUpdateInfo
+import com.apexfit.app.network.AppUpdateManager
 import com.apexfit.app.network.NutritionAiService
+import com.apexfit.app.network.UpdateCheckOutcome
 import com.apexfit.app.ui.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -226,7 +229,7 @@ private fun MiniGeminiDialog(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Hol dir deinen kostenlosen Schlüssel auf aistudio.google.com/apikey und füge ihn hier ein. Danach funktionieren Live-Chat, Foto-Mahlzeiten und Foto-KFA direkt.",
+                        "Hol dir deinen kostenlosen Schlüssel auf aistudio.google.com/apikey und füge ihn hier ein. Danach funktionieren Live-Chat und Foto-Mahlzeiten direkt.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MutedText
                     )
@@ -373,6 +376,36 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showThemePicker by remember { mutableStateOf(false) }
     var showMiniGemini by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var updateOutcome by remember { mutableStateOf<UpdateCheckOutcome?>(null) }
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableFloatStateOf(0f) }
+    var updateErrorMsg by remember { mutableStateOf<String?>(null) }
+    val appScope = rememberCoroutineScope()
+
+    fun runUpdateCheck(openDialogOnResult: Boolean) {
+        if (isCheckingUpdate) return
+        appScope.launch {
+            isCheckingUpdate = true
+            updateErrorMsg = null
+            val res = AppUpdateManager.checkForUpdate(context)
+            updateOutcome = res
+            if (res is UpdateCheckOutcome.Ready && res.info.isUpdateAvailable) {
+                availableUpdate = res.info
+                showUpdateDialog = true
+            } else if (openDialogOnResult) {
+                showUpdateDialog = true
+            }
+            isCheckingUpdate = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        delay(1200L)
+        runUpdateCheck(openDialogOnResult = false)
+    }
 
     val profile by vm.profile.collectAsState()
     val selectedDate by vm.selectedNutritionDate.collectAsState()
@@ -464,6 +497,128 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
         )
     }
 
+    if (showUpdateDialog) {
+        var tokenDraft by remember { mutableStateOf(AppUpdateManager.getSavedToken(context)) }
+        val readyInfo = (updateOutcome as? UpdateCheckOutcome.Ready)?.info ?: availableUpdate
+        val needsAccessMsg = (updateOutcome as? UpdateCheckOutcome.NeedsAccess)?.message
+        val errMsg = updateErrorMsg ?: (updateOutcome as? UpdateCheckOutcome.Error)?.message
+
+        AlertDialog(
+            onDismissRequest = { if (!isDownloadingUpdate) showUpdateDialog = false },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = CardBg,
+            title = {
+                Column {
+                    Text("APP-UPDATE", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
+                    Text(
+                        when {
+                            readyInfo?.isUpdateAvailable == true -> readyInfo.title
+                            isCheckingUpdate -> "Suche nach Updates..."
+                            else -> "APEX FIT ${BuildConfig.VERSION_NAME}"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = OnBgColor
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Installierter Build: #${BuildConfig.APEX_BUILD_NUMBER}",
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedText
+                    )
+
+                    if (isCheckingUpdate) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+
+                    if (readyInfo != null) {
+                        if (readyInfo.isUpdateAvailable) {
+                            Text(readyInfo.notes, style = MaterialTheme.typography.bodySmall, color = OnBgColor)
+                        } else {
+                            Text("Du hast bereits die neueste Version (Build #${readyInfo.remoteBuildNumber}).", style = MaterialTheme.typography.bodySmall, color = AccentGreen)
+                        }
+                    }
+
+                    if (needsAccessMsg != null) {
+                        Text(needsAccessMsg, style = MaterialTheme.typography.bodySmall, color = AccentAmber)
+                        OutlinedTextField(
+                            value = tokenDraft,
+                            onValueChange = { tokenDraft = it },
+                            label = { Text("GitHub Token (optional bei privatem Repo)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        FilledTonalButton(
+                            onClick = {
+                                AppUpdateManager.saveToken(context, tokenDraft)
+                                runUpdateCheck(openDialogOnResult = true)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Token speichern & prüfen") }
+                    }
+
+                    if (errMsg != null) {
+                        Text(errMsg, style = MaterialTheme.typography.bodySmall, color = AccentRed)
+                    }
+
+                    if (isDownloadingUpdate) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            LinearProgressIndicator(progress = { downloadProgress }, modifier = Modifier.fillMaxWidth())
+                            Text(
+                                "Lade Update... ${(downloadProgress * 100).roundToInt()} %",
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AccentGreen
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (readyInfo != null && readyInfo.isUpdateAvailable) {
+                    Button(
+                        enabled = !isDownloadingUpdate,
+                        onClick = {
+                            if (!AppUpdateManager.canInstallPackages(context)) {
+                                AppUpdateManager.openInstallPermissionSettings(context)
+                                updateErrorMsg = "Bitte erlaube einmalig 'Apps aus dieser Quelle installieren' und tippe danach erneut auf Jetzt updaten."
+                            } else {
+                                appScope.launch {
+                                    isDownloadingUpdate = true
+                                    downloadProgress = 0f
+                                    updateErrorMsg = null
+                                    val result = AppUpdateManager.downloadApk(context, readyInfo) { p ->
+                                        downloadProgress = p
+                                    }
+                                    isDownloadingUpdate = false
+                                    result.onSuccess { apkFile ->
+                                        showUpdateDialog = false
+                                        AppUpdateManager.launchApkInstaller(context, apkFile)
+                                    }.onFailure { ex ->
+                                        updateErrorMsg = ex.localizedMessage ?: "Download fehlgeschlagen"
+                                    }
+                                }
+                            }
+                        }
+                    ) { Text("Jetzt updaten") }
+                } else {
+                    Button(
+                        enabled = !isCheckingUpdate,
+                        onClick = { runUpdateCheck(openDialogOnResult = true) }
+                    ) { Text("Neu prüfen") }
+                }
+            },
+            dismissButton = {
+                if (!isDownloadingUpdate) {
+                    TextButton(onClick = { showUpdateDialog = false }) { Text("Schließen") }
+                }
+            }
+        )
+    }
+
     if (showThemePicker) {
         AlertDialog(
             onDismissRequest = { showThemePicker = false },
@@ -504,7 +659,16 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                 TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("APEX FIT 4.4", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.clickable { runUpdateCheck(openDialogOnResult = true) }
+                            ) {
+                                Text("APEX FIT 4.8", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen)
+                                if (availableUpdate?.isUpdateAvailable == true) {
+                                    Box(Modifier.size(8.dp).background(AccentGreen, RoundedCornerShape(99.dp)))
+                                }
+                            }
                             Spacer(Modifier.width(8.dp))
                             AssistChip(
                                 onClick = {
