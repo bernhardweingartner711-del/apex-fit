@@ -21,6 +21,15 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Restore Fixed Debug Keystore (if configured)
+        env:
+          APEX_KEYSTORE_B64: ${{ secrets.APEX_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$APEX_KEYSTORE_B64" ]; then
+            mkdir -p ~/.android
+            echo "$APEX_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          fi
+
       - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -31,9 +40,9 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           if [ -n "$GEMINI_API_KEY" ]; then
-            gradle assembleDebug -PGEMINI_API_KEY="$GEMINI_API_KEY" --stacktrace
+            gradle assembleDebug -PGEMINI_API_KEY="$GEMINI_API_KEY" -PAPEX_BUILD_ID="${{ github.run_number }}" --stacktrace
           else
-            gradle assembleDebug --stacktrace
+            gradle assembleDebug -PAPEX_BUILD_ID="${{ github.run_number }}" --stacktrace
           fi
 
       - name: Prepare APK for Direct Download
@@ -44,11 +53,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           BUILD_TIME=$(date +'%d.%m.%Y %H:%M UTC')
+          NOTES="[BUILD:${{ github.run_number }}] Automatisch gebaut am ${BUILD_TIME} (Commit ${GITHUB_SHA::7})."
           if gh release view latest >/dev/null 2>&1; then
             gh release upload latest ApexFit-latest.apk --clobber
-            gh release edit latest --title "APEX FIT (Aktuellste Version)" --notes "Automatisch gebaut am ${BUILD_TIME} (Commit ${GITHUB_SHA::7})."
+            gh release edit latest --title "APEX FIT (Build #${{ github.run_number }})" --notes "$NOTES"
           else
-            gh release create latest ApexFit-latest.apk --title "APEX FIT (Aktuellste Version)" --notes "Automatisch gebaut am ${BUILD_TIME} (Commit ${GITHUB_SHA::7})."
+            gh release create latest ApexFit-latest.apk --title "APEX FIT (Build #${{ github.run_number }})" --notes "$NOTES"
           fi
 
       - name: Upload APEX FIT APK Artifact (Backup)
