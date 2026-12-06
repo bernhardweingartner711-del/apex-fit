@@ -76,7 +76,7 @@ object NutritionAiService {
     }
 
     fun saveUserApiKey(context: Context, key: String) {
-        val clean = key.replace("\s+".toRegex(), "").trim()
+        val clean = key.replace("\\s+".toRegex(), "").trim()
         savedUserApiKey = clean
         lastWorkingModel = null
         context.getSharedPreferences(PREFS_AI, Context.MODE_PRIVATE)
