@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,6 +30,7 @@ import com.apexfit.app.data.UserProfileEntity
 import com.apexfit.app.data.WeightLogEntity
 import com.apexfit.app.data.WorkoutSetEntity
 import com.apexfit.app.domain.NutritionCalculator
+import com.apexfit.app.domain.SplitPresetCatalog
 import com.apexfit.app.health.HealthSummary
 import java.io.File
 import java.io.FileOutputStream
@@ -74,6 +76,18 @@ fun CoachCalculatorScreen(
     var activity by remember(profile) { mutableFloatStateOf(profile.activityMultiplier) }
     var phase by remember(profile) { mutableStateOf(profile.goalPhase) }
     var waterStr by remember(profile) { mutableStateOf(profile.waterGoalMl.toString()) }
+    var showSplitPicker by remember { mutableStateOf(false) }
+
+    if (showSplitPicker) {
+        SplitPickerDialog(
+            currentSplitCode = profile.activeSplit,
+            onSelectSplit = { code ->
+                vm.setActiveSplit(code)
+                showSplitPicker = false
+            },
+            onDismiss = { showSplitPicker = false }
+        )
+    }
 
     val activeWeightKg = healthSummary.latestWeightKg ?: weightLogs.firstOrNull()?.weightKg ?: profile.weightKg
 
@@ -109,6 +123,29 @@ fun CoachCalculatorScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        item {
+            val activeSplitInfo = SplitPresetCatalog.findByCode(profile.activeSplit)
+            McCard(borderColor = AccentBlue.copy(alpha = 0.65f)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("TRAININGS-SPLIT", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                            Text(activeSplitInfo.title, style = MaterialTheme.typography.titleMedium, color = AccentGreen)
+                            Text("${activeSplitInfo.daysPerWeek} Tage/Woche • ${activeSplitInfo.dayPreview}", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                        }
+                        FilledTonalButton(onClick = { showSplitPicker = true }) {
+                            Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Ändern", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
         item {
             McCard(borderColor = AccentGreen.copy(alpha = 0.6f)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -23,6 +23,7 @@ import com.apexfit.app.domain.AiTrainingCoachEngine
 import com.apexfit.app.domain.AiTrainingCoachPlan
 import com.apexfit.app.domain.ProgressAnalytics
 import com.apexfit.app.domain.ProgressiveOverloadEngine
+import com.apexfit.app.domain.SplitPresetCatalog
 import com.apexfit.app.domain.WarmupCalculator
 import com.apexfit.app.network.ExerciseDbPickItem
 import com.apexfit.app.network.ExerciseMediaRepository
@@ -123,6 +124,7 @@ fun TrainingOverloadScreen(
     var showWeeklyVolume by remember { mutableStateOf(false) }
     var showAiCoachDialog by remember { mutableStateOf(false) }
     var showCardioDialog by remember { mutableStateOf(false) }
+    var showSplitPicker by remember { mutableStateOf(false) }
 
     val splitTemplates = templates.filter { it.splitType == activeSplit }
     val days = splitTemplates.map { it.dayCode to it.dayTitle }.distinct().sortedBy { it.first }
@@ -189,6 +191,17 @@ fun TrainingOverloadScreen(
                     showFocusOnboarding = false
                 }) { Text("Später") }
             }
+        )
+    }
+
+    if (showSplitPicker) {
+        SplitPickerDialog(
+            currentSplitCode = activeSplit,
+            onSelectSplit = { code ->
+                vm.setActiveSplit(code)
+                showSplitPicker = false
+            },
+            onDismiss = { showSplitPicker = false }
         )
     }
 
@@ -647,13 +660,26 @@ fun TrainingOverloadScreen(
         }
 
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                items(SeedData.splitDisplayNames.entries.toList()) { (code, label) ->
-                    FilterChip(selected = activeSplit == code, onClick = { vm.setActiveSplit(code) }, label = { Text(label) })
-                }
-                item {
-                    FilledTonalButton(onClick = { showAiCoachDialog = true }, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                        Text("Fokus-KI", style = MaterialTheme.typography.labelSmall)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    item {
+                        FilledTonalButton(onClick = { showSplitPicker = true }, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                            Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Split ändern", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    items(SplitPresetCatalog.allSplits, key = { it.code }) { opt ->
+                        FilterChip(
+                            selected = activeSplit == opt.code,
+                            onClick = { vm.setActiveSplit(opt.code) },
+                            label = { Text(opt.shortLabel) }
+                        )
+                    }
+                    item {
+                        FilledTonalButton(onClick = { showAiCoachDialog = true }, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                            Text("Fokus-KI", style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             }

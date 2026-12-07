@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.apexfit.app.data.*
 import com.apexfit.app.domain.HabitStreakEngine
 import com.apexfit.app.domain.NutritionCalculator
+import com.apexfit.app.domain.SplitPresetCatalog
 import com.apexfit.app.health.HealthConnectManager
 import com.apexfit.app.health.HealthSummary
 import com.apexfit.app.network.ImportedRecipeResult
@@ -192,6 +193,13 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
             if (missingExercises.isNotEmpty()) dao.insertExercises(missingExercises)
         }
         if (dao.countTemplates() == 0) dao.insertTemplates(SeedData.defaultWorkoutTemplates())
+        val existingTemplates = dao.observeTemplates().first()
+        val existingSplitTypes = existingTemplates.map { it.splitType }.toSet()
+        val missingExtraTemplates = SplitPresetCatalog.extraSplitTemplates()
+            .filter { it.splitType !in existingSplitTypes }
+        if (missingExtraTemplates.isNotEmpty()) {
+            dao.insertTemplates(missingExtraTemplates)
+        }
         val existingRecipes = dao.getRecipesOnce()
         if (existingRecipes.isEmpty()) {
             dao.insertRecipes(SeedData.defaultRecipes())
@@ -290,7 +298,15 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setActiveSplit(splitType: String) {
-        viewModelScope.launch { dao.upsertProfile(profile.value.copy(activeSplit = splitType)) }
+        viewModelScope.launch {
+            val hasSplitTemplates = dao.observeTemplates().first().any { it.splitType == splitType }
+            if (!hasSplitTemplates) {
+                val extra = SplitPresetCatalog.templatesForSplit(splitType)
+                if (extra.isNotEmpty()) dao.insertTemplates(extra)
+            }
+            dao.upsertProfile(profile.value.copy(activeSplit = splitType))
+            _statusBanner.value = "Split gewechselt: ${SplitPresetCatalog.displayNameFor(splitType)}"
+        }
     }
 
     fun toggleExerciseUnit(template: WorkoutTemplateEntity) {

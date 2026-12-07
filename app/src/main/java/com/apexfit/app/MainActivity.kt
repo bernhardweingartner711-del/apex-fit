@@ -42,6 +42,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.apexfit.app.data.UserProfileEntity
+import com.apexfit.app.domain.SplitPresetCatalog
 import com.apexfit.app.health.HealthSummary
 import com.apexfit.app.network.AppUpdateInfo
 import com.apexfit.app.network.AppUpdateManager
@@ -95,6 +96,11 @@ private data class LocalSplitProposal(
 private fun detectLocalSplitProposal(userText: String): LocalSplitProposal? {
     val lower = userText.lowercase()
     val detectedSplit: String? = when {
+        lower.contains("ober unter ober unter") || lower.contains("ok/uk") || lower.contains("ok uk") ||
+            ((lower.contains("upper") || lower.contains("ober")) && (lower.contains("4") || lower.contains("vier"))) -> "UL_4X"
+        lower.contains("6 tage") || lower.contains("6x") || lower.contains("2x ppl") -> "PPL_6X"
+        lower.contains("5 tage") || lower.contains("5x") || lower.contains("ppl ul") -> "PPL_UL_5X"
+        lower.contains("2 tage") || lower.contains("2x gk") || lower.contains("2x ganz") -> "GK_2X"
         lower.contains("ppl") || lower.contains("push pull legs") -> "PPL"
         lower.contains("3x") || lower.contains("ganzkörper") || lower.contains("ganzkoerper") -> "GK_3X"
         lower.contains("upper") || lower.contains("lower") || lower.contains("ul_gk") -> "UL_GK"
@@ -106,13 +112,7 @@ private fun detectLocalSplitProposal(userText: String): LocalSplitProposal? {
         lower.contains("quad") || lower.contains("weniger") || lower.contains("mehr") || lower.contains("satz")
 
     if (detectedSplit == null && !hasFocus) return null
-    val splitLabel = when (detectedSplit) {
-        "PPL" -> "Push / Pull / Legs"
-        "GK_3X" -> "3x Ganzkörper"
-        "UL_GK" -> "Upper / Lower / GK"
-        "PP_GK" -> "Push / Pull / GK"
-        else -> "Aktueller Split"
-    }
+    val splitLabel = detectedSplit?.let { SplitPresetCatalog.displayNameFor(it) } ?: "Aktueller Split"
     val summary = if (detectedSplit != null && hasFocus) "Auf $splitLabel wechseln & Fokus anwenden"
     else if (detectedSplit != null) "Split auf $splitLabel wechseln"
     else "Satzvolumen auf Wunsch-Fokus anpassen"
@@ -362,6 +362,12 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val onboardingPrefs = remember { context.getSharedPreferences("apex_first_start_v40", Context.MODE_PRIVATE) }
     var showFirstStartDialog by remember { mutableStateOf(!onboardingPrefs.getBoolean("perms_asked", false)) }
+    var showInitialSplitSetup by remember {
+        mutableStateOf(
+            onboardingPrefs.getBoolean("perms_asked", false) &&
+                !onboardingPrefs.getBoolean("split_setup_v412_done", false)
+        )
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -374,6 +380,8 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
     }
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    var showSettingsDialog by remember { mutableStateOf(false) }
+    var showSplitPickerDialog by remember { mutableStateOf(false) }
     var showThemePicker by remember { mutableStateOf(false) }
     var showMiniGemini by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
@@ -444,24 +452,76 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
     }
 
     if (showFirstStartDialog) {
+        var onboardingSplit by remember(profile.activeSplit) { mutableStateOf(profile.activeSplit) }
         AlertDialog(
             onDismissRequest = {
-                onboardingPrefs.edit().putBoolean("perms_asked", true).apply()
+                onboardingPrefs.edit()
+                    .putBoolean("perms_asked", true)
+                    .putBoolean("split_setup_v412_done", true)
+                    .apply()
                 showFirstStartDialog = false
             },
             shape = RoundedCornerShape(24.dp),
             containerColor = CardBg,
             title = { Text("Willkommen bei APEX FIT", color = AccentGreen, fontWeight = FontWeight.Bold) },
             text = {
-                Text(
-                    "Damit Kamera-Scans (Mahlzeiten, Barcode, Progress-Fotos) und automatische Körperdaten (Gewicht, KFA, Muskelmasse) direkt funktionieren, erlaube bitte Kamera-Zugriff und verbinde Health Connect.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = OnBgColor
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "1. Wähle deinen Trainings-Split (jederzeit in den Einstellungen änderbar):",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = OnBgColor,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 220.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(SplitPresetCatalog.allSplits, key = { it.code }) { opt ->
+                            val isSel = onboardingSplit == opt.code
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSel) AccentGreen.copy(alpha = 0.16f) else SurfaceAlt,
+                                border = BorderStroke(
+                                    if (isSel) 2.dp else 1.dp,
+                                    if (isSel) AccentGreen else CardBorder.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier.fillMaxWidth().clickable { onboardingSplit = opt.code }
+                            ) {
+                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(
+                                            opt.title,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSel) AccentGreen else OnBgColor,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            "${opt.daysPerWeek}T",
+                                            fontFamily = FontFamily.Monospace,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = AccentBlue
+                                        )
+                                    }
+                                    Text(opt.dayPreview, style = MaterialTheme.typography.labelSmall, color = MutedText)
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        "2. Erlaube Kamera & Health Connect für Mahlzeiten-Scans und automatische Fitdays-Körperdaten.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedText
+                    )
+                }
             },
             confirmButton = {
                 Button(onClick = {
-                    onboardingPrefs.edit().putBoolean("perms_asked", true).apply()
+                    vm.setActiveSplit(onboardingSplit)
+                    onboardingPrefs.edit()
+                        .putBoolean("perms_asked", true)
+                        .putBoolean("split_setup_v412_done", true)
+                        .apply()
                     showFirstStartDialog = false
                     val perms = buildList {
                         add(Manifest.permission.CAMERA)
@@ -471,14 +531,78 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                     if (healthSummary.isAvailable && !healthSummary.hasPermissions) {
                         healthPermLauncher.launch(vm.healthManager.requiredPermissions)
                     }
-                }) { Text("Rechte & Health Connect verbinden") }
+                }) { Text("Starten & Verbinden") }
             },
             dismissButton = {
                 TextButton(onClick = {
-                    onboardingPrefs.edit().putBoolean("perms_asked", true).apply()
+                    vm.setActiveSplit(onboardingSplit)
+                    onboardingPrefs.edit()
+                        .putBoolean("perms_asked", true)
+                        .putBoolean("split_setup_v412_done", true)
+                        .apply()
                     showFirstStartDialog = false
-                }) { Text("Später") }
+                }) { Text("Nur Split speichern") }
             }
+        )
+    }
+
+    if (showInitialSplitSetup && !showFirstStartDialog) {
+        SplitPickerDialog(
+            currentSplitCode = profile.activeSplit,
+            title = "Dein Trainings-Split",
+            subtitle = "Neu: Wähle jetzt aus 2 bis 6 Tagen (z. B. Ober / Unter / Ober / Unter). Später jederzeit oben über das Zahnrad oder im Training änderbar.",
+            confirmLabel = "Übernehmen",
+            dismissLabel = "Später",
+            onSelectSplit = { code ->
+                vm.setActiveSplit(code)
+                onboardingPrefs.edit().putBoolean("split_setup_v412_done", true).apply()
+                showInitialSplitSetup = false
+            },
+            onDismiss = {
+                onboardingPrefs.edit().putBoolean("split_setup_v412_done", true).apply()
+                showInitialSplitSetup = false
+            }
+        )
+    }
+
+    if (showSettingsDialog) {
+        AppSettingsDialog(
+            activeSplitCode = profile.activeSplit,
+            activeThemeName = ApexThemeState.activeTheme.displayName,
+            healthConnected = healthSummary.hasPermissions,
+            hasUpdateAvailable = availableUpdate?.isUpdateAvailable == true,
+            onOpenSplitPicker = {
+                showSettingsDialog = false
+                showSplitPickerDialog = true
+            },
+            onOpenThemePicker = {
+                showSettingsDialog = false
+                showThemePicker = true
+            },
+            onSyncHealth = {
+                showSettingsDialog = false
+                if (!healthSummary.hasPermissions && healthSummary.isAvailable) {
+                    healthPermLauncher.launch(vm.healthManager.requiredPermissions)
+                } else {
+                    vm.refreshHealthConnect()
+                }
+            },
+            onCheckUpdate = {
+                showSettingsDialog = false
+                runUpdateCheck(openDialogOnResult = true)
+            },
+            onDismiss = { showSettingsDialog = false }
+        )
+    }
+
+    if (showSplitPickerDialog) {
+        SplitPickerDialog(
+            currentSplitCode = profile.activeSplit,
+            onSelectSplit = { code ->
+                vm.setActiveSplit(code)
+                showSplitPickerDialog = false
+            },
+            onDismiss = { showSplitPickerDialog = false }
         )
     }
 
@@ -664,7 +788,7 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 modifier = Modifier.clickable { runUpdateCheck(openDialogOnResult = true) }
                             ) {
-                                Text("APEX FIT 4.11", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen)
+                                Text("APEX FIT 4.12", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen)
                                 if (availableUpdate?.isUpdateAvailable == true) {
                                     Box(Modifier.size(8.dp).background(AccentGreen, RoundedCornerShape(99.dp)))
                                 }
@@ -686,12 +810,9 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                             label = { Text("AI", style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.padding(end = 6.dp)
                         )
-                        AssistChip(
-                            onClick = { showThemePicker = true },
-                            leadingIcon = { Box(Modifier.size(10.dp).background(AccentGreen, RoundedCornerShape(4.dp)).border(1.dp, CardBorder)) },
-                            label = { Text(ApexThemeState.activeTheme.shortName, style = MaterialTheme.typography.labelSmall) },
-                            modifier = Modifier.padding(end = 8.dp)
-                        )
+                        IconButton(onClick = { showSettingsDialog = true }) {
+                            Icon(Icons.Default.Settings, contentDescription = "Einstellungen", tint = AccentGreen)
+                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBg)
                 )
