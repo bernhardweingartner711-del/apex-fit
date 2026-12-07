@@ -21,14 +21,18 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Restore Fixed Debug Keystore (if configured)
+      - name: Restore Fixed Debug Keystore
         env:
           APEX_KEYSTORE_B64: ${{ secrets.APEX_KEYSTORE_B64 }}
         run: |
-          if [ -n "$APEX_KEYSTORE_B64" ]; then
-            mkdir -p ~/.android
-            echo "$APEX_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          if [ -z "$APEX_KEYSTORE_B64" ]; then
+            echo "FEHLER: GitHub Secret APEX_KEYSTORE_B64 fehlt oder ist leer!"
+            exit 1
           fi
+          mkdir -p ~/.android
+          printf '%s' "$APEX_KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > app/apex-debug.keystore
+          cp app/apex-debug.keystore ~/.android/debug.keystore
+          keytool -list -keystore app/apex-debug.keystore -storepass android
 
       - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
@@ -45,8 +49,10 @@ jobs:
             gradle assembleDebug -PAPEX_BUILD_ID="${{ github.run_number }}" --stacktrace
           fi
 
-      - name: Prepare APK for Direct Download
-        run: cp app/build/outputs/apk/debug/app-debug.apk ApexFit-latest.apk
+      - name: Prepare & Verify APK Signature
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk ApexFit-latest.apk
+          keytool -printcert -jarfile ApexFit-latest.apk
 
       - name: Publish Direct APK to GitHub Releases
         env:
