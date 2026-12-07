@@ -524,7 +524,8 @@ object ExerciseMediaRepository {
         "CURL" to listOf("Dumbbell_Bicep_Curl", "Barbell_Curl"),
         "OVERHEAD_TRI" to listOf("Cable_Rope_Overhead_Triceps_Extension", "Standing_Dumbbell_Triceps_Extension"),
         "DIP" to listOf("Dips_-_Triceps_Version"),
-        "TRICEPS" to listOf("Triceps_Pushdown", "Triceps_Pushdown_-_Rope_Attachment")
+        "TRICEPS" to listOf("Triceps_Pushdown", "Triceps_Pushdown_-_Rope_Attachment"),
+        "CORE" to listOf("Cable_Crunch", "Ab_Crunch_Machine")
     )
 
     suspend fun searchCatalogForPicker(
@@ -802,6 +803,7 @@ object ExerciseMediaRepository {
             "Bizeps" -> listOf("Dumbbell_Bicep_Curl")
             "Trizeps" -> listOf("Triceps_Pushdown")
             "Unterarm & Griffkraft" -> listOf("Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench")
+            "Bauch" -> listOf("Cable_Crunch", "Ab_Crunch_Machine")
             else -> listOf("Barbell_Bench_Press_-_Medium_Grip")
         }
         return lookupByCandidateIds(db, muscleDefaultIds)

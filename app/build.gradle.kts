@@ -16,13 +16,14 @@ android {
 
         val apexBuildNumber = (project.findProperty("APEX_BUILD_ID") as? String)?.toIntOrNull() ?: 0
         versionCode = apexBuildNumber.coerceAtLeast(10)
-        versionName = "4.12.$apexBuildNumber"
+        versionName = "4.14.$apexBuildNumber"
 
         val geminiKey = project.findProperty("GEMINI_API_KEY") as? String ?: ""
         buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey\"")
         buildConfigField("int", "APEX_BUILD_NUMBER", "$apexBuildNumber")
     }
-signingConfigs {
+
+    signingConfigs {
         getByName("debug") {
             val fixedKeystore = file("apex-debug.keystore")
             if (fixedKeystore.exists()) {
@@ -33,6 +34,7 @@ signingConfigs {
             }
         }
     }
+
     buildTypes {
         release {
             isMinifyEnabled = false

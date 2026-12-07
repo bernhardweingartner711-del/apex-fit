@@ -60,9 +60,13 @@ object NutritionAiService {
     @Volatile
     private var lastWorkingModel: String? = null
 
+    @Volatile
+    private var cachedDiscoveredModels: List<String> = emptyList()
+
     private val client = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
         .build()
 
     fun initApiKey(context: Context) {
@@ -74,6 +78,7 @@ object NutritionAiService {
         val clean = key.replace("\\s+".toRegex(), "").trim()
         savedUserApiKey = clean
         lastWorkingModel = null
+        cachedDiscoveredModels = emptyList()
         context.getSharedPreferences(PREFS_AI, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_USER_GEMINI, clean)
@@ -108,8 +113,28 @@ object NutritionAiService {
         return chosen.joinToString("\n").trim().takeIf { it.isNotBlank() }
     }
 
+    private fun modelPriorityScore(name: String): Int {
+        val n = name.lowercase()
+        return when {
+            n == "gemini-2.5-flash" -> 100
+            n == "gemini-2.5-flash-lite" -> 95
+            n.startsWith("gemini-3-flash") -> 92
+            n.startsWith("gemini-3.0-flash") -> 90
+            n.startsWith("gemini-2.5-flash-preview") -> 88
+            n.startsWith("gemini-2.5-flash-lite") -> 86
+            n == "gemini-2.0-flash" -> 82
+            n == "gemini-2.0-flash-lite" -> 78
+            n.contains("flash-lite") -> 74
+            n.contains("flash") && !n.contains("thinking") -> 70
+            n.contains("hydrogen") -> 65
+            n.contains("pro") -> 30
+            else -> 15
+        }
+    }
+
     private fun discoverAvailableModels(apiKey: String): List<String> {
-        return runCatching {
+        if (cachedDiscoveredModels.isNotEmpty()) return cachedDiscoveredModels
+        val found = runCatching {
             val req = Request.Builder()
                 .url("https://generativelanguage.googleapis.com/v1beta/models?key=$apiKey")
                 .get()
@@ -118,16 +143,16 @@ object NutritionAiService {
                 if (!resp.isSuccessful) return@runCatching emptyList()
                 val raw = resp.body?.string().orEmpty()
                 val arr = JSONObject(raw).optJSONArray("models") ?: return@runCatching emptyList()
-                val found = mutableListOf<String>()
+                val list = mutableListOf<String>()
                 for (i in 0 until arr.length()) {
                     val m = arr.optJSONObject(i) ?: continue
-                    val fullName = m.optString("name", "")
-                    val shortName = fullName.removePrefix("models/").trim()
+                    val shortName = m.optString("name", "").removePrefix("models/").trim()
                     val lower = shortName.lowercase()
                     if (!lower.startsWith("gemini-")) continue
                     if (lower.contains("embedding") || lower.contains("tts") || lower.contains("image") ||
                         lower.contains("live") || lower.contains("audio") || lower.contains("robotics") ||
-                        lower.contains("transcribe") || lower.contains("omni") || lower.contains("computer-use")
+                        lower.contains("transcribe") || lower.contains("omni") || lower.contains("computer-use") ||
+                        lower.contains("thinking-exp") || lower.contains("veo") || lower.contains("deep-research")
                     ) continue
                     val methods = m.optJSONArray("supportedGenerationMethods") ?: continue
                     var supportsGenerate = false
@@ -137,20 +162,26 @@ object NutritionAiService {
                             break
                         }
                     }
-                    if (supportsGenerate) found.add(shortName)
+                    if (supportsGenerate) list.add(shortName)
                 }
-                found.sortedByDescending { name ->
-                    when {
-                        name.contains("hydrogen") -> 50
-                        name.contains("3.8-flash") -> 45
-                        name.contains("3.6-flash") -> 40
-                        name.contains("3.5-flash-lite") -> 35
-                        name.contains("flash") -> 30
-                        else -> 10
-                    }
-                }
+                list.distinct().sortedByDescending { modelPriorityScore(it) }
             }
         }.getOrDefault(emptyList())
+
+        if (found.isNotEmpty()) {
+            cachedDiscoveredModels = found
+        }
+        return found
+    }
+
+    private fun preparePayloadForModel(basePayload: JSONObject, model: String, fastNoThinking: Boolean): String {
+        val copy = JSONObject(basePayload.toString())
+        if (fastNoThinking && model.lowercase().contains("2.5-flash")) {
+            val genCfg = copy.optJSONObject("generationConfig") ?: JSONObject()
+            genCfg.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+            copy.put("generationConfig", genCfg)
+        }
+        return copy.toString()
     }
 
     private fun trySingleModel(apiKey: String, model: String, payloadJson: String): Triple<Boolean, Int, String> {
@@ -170,57 +201,59 @@ object NutritionAiService {
                     JSONObject(raw).optJSONObject("error")?.optString("message").orEmpty()
                 }.getOrDefault("")
                 val shortMsg = when (resp.code) {
-                    400, 401, 403 -> "Ungültiger oder gesperrter API-Key (HTTP ${resp.code})"
+                    401, 403 -> "Ungültiger oder gesperrter API-Key (HTTP ${resp.code})"
+                    400 -> if (apiMsg.isNotBlank()) "Anfragefehler (HTTP 400): ${apiMsg.take(90)}" else "Ungültige Anfrage / API-Key (HTTP 400)"
                     429 -> "Free-Limit kurz erreicht (HTTP 429) – bitte gleich nochmal testen"
                     404 -> "Modell $model nicht verfügbar (HTTP 404)"
-                    else -> if (apiMsg.isNotBlank()) "HTTP ${resp.code}: ${apiMsg.take(80)}" else "HTTP ${resp.code}"
+                    else -> if (apiMsg.isNotBlank()) "HTTP ${resp.code}: ${apiMsg.take(90)}" else "HTTP ${resp.code}"
                 }
                 Triple(false, resp.code, shortMsg)
             }
         } catch (e: Exception) {
-            Triple(false, -1, e.localizedMessage ?: "Netzwerkfehler")
+            Triple(false, -1, e.localizedMessage ?: "Netzwerkfehler / Zeitüberschreitung")
         }
     }
 
-    private fun callGeminiGenerateContent(apiKey: String, payloadJson: String): Pair<Boolean, String> {
+    private fun callGeminiGenerateContent(
+        apiKey: String,
+        basePayload: JSONObject,
+        fastNoThinking: Boolean = false
+    ): Pair<Boolean, String> {
         val cleanKey = apiKey.replace("\\s+".toRegex(), "").trim()
-        val staticModels = buildList {
+
+        // Direkt die real freigeschalteten Modelle des Keys ermitteln (gecached -> ~0ms ab dem 2. Aufruf)
+        val liveModels = discoverAvailableModels(cleanKey)
+        val candidateModels = buildList {
             lastWorkingModel?.let { add(it) }
-            add("gemini-3.8-flash")
-            add("gemini-4-hydrogen")
-            add("gemini-3.6-flash")
-            add("gemini-3.5-flash-lite")
-        }.distinct()
+            addAll(liveModels.take(4))
+            if (liveModels.isEmpty()) {
+                add("gemini-2.5-flash")
+                add("gemini-2.5-flash-lite")
+                add("gemini-3-flash-preview")
+                add("gemini-2.0-flash")
+            }
+        }.distinct().take(4)
 
         var lastError = ""
-        var saw404Only = true
+        for (model in candidateModels) {
+            val payloadStr = preparePayloadForModel(basePayload, model, fastNoThinking)
+            var (ok, code, msg) = trySingleModel(cleanKey, model, payloadStr)
 
-        for (model in staticModels) {
-            val (ok, code, msg) = trySingleModel(cleanKey, model, payloadJson)
+            // Falls ein Modell thinkingConfig/generationConfig nicht mag (HTTP 400), einmal pur ohne Zusatzfelder probieren
+            if (!ok && code == 400 && fastNoThinking && model.lowercase().contains("2.5-flash")) {
+                val plainRetry = trySingleModel(cleanKey, model, basePayload.toString())
+                ok = plainRetry.first
+                code = plainRetry.second
+                msg = plainRetry.third
+            }
+
             if (ok) {
                 lastWorkingModel = model
                 return true to msg
             }
             lastError = msg
-            if (code == 400 || code == 401 || code == 403) {
+            if (code == 401 || code == 403) {
                 return false to msg
-            }
-            if (code != 404) {
-                saw404Only = false
-            }
-        }
-
-        // Zukunftssicherer Auto-Fallback: Falls Google Modellnamen erneut umstellt,
-        // liest die App direkt die verfuegbaren Modelle des API-Keys aus.
-        if (saw404Only) {
-            val discovered = discoverAvailableModels(cleanKey).filter { it !in staticModels }
-            for (model in discovered.take(4)) {
-                val (ok, _, msg) = trySingleModel(cleanKey, model, payloadJson)
-                if (ok) {
-                    lastWorkingModel = model
-                    return true to msg
-                }
-                lastError = msg
             }
         }
 
@@ -245,7 +278,7 @@ object NutritionAiService {
             "Schreibe locker, natürlich, direkt und auf Deutsch – wie ein smarter Trainingspartner und Coach. " +
             "Du kannst ganz normal über alles schreiben (Smalltalk, Fragen, Ernährung, Training, Split-Wechsel, Regeneration, Motivation). " +
             "Wenn der Nutzer nach seinem Split oder Satzvolumen fragt, berücksichtige die verfügbaren Splits in der App: " +
-            "UL_GK (Upper/Lower/GK), PPL (Push/Pull/Legs), PP_GK (Push/Pull/GK), GK_3X (3x Ganzkörper). " +
+            "GK_2X (2x Ganzkörper), GK_3X (3x Ganzkörper), UL_GK (Upper/Lower/GK), PPL (Push/Pull/Legs), PP_GK (Push/Pull/GK), UL_4X (Ober/Unter 4 Tage), PPL_UL_5X (5 Tage), PPL_6X (6 Tage). " +
             "Halte Antworten angenehm lesbar und nicht unnötig lang.\n\nAKTUELLER STAND DES NUTZERS:\n$contextSummary"
 
         val contentsArr = JSONArray()
@@ -268,7 +301,7 @@ object NutritionAiService {
             put("contents", contentsArr)
         }
 
-        val (ok, result) = callGeminiGenerateContent(apiKey, payload.toString())
+        val (ok, result) = callGeminiGenerateContent(apiKey, payload, fastNoThinking = false)
         if (ok) result
         else "Die Live-KI konnte gerade nicht erreicht werden ($result). Prüfe kurz deine Internetverbindung oder tippe oben auf das Schlüssel-Symbol, um deinen Gemini API-Key zu kontrollieren."
     }
@@ -282,6 +315,43 @@ object NutritionAiService {
                 "Dein Tagesziel wird automatisch über Katch-McArdle aus deiner Magermasse (Health Connect) berechnet: 2,0 g Proteine/kg, 0,8 g Fette/kg und der Rest in Kohlenhydrate."
             else ->
                 "Ich bin aktuell noch im Offline-Modus, weil noch kein Gemini API-Key hinterlegt ist. Tippe oben rechts auf das Schlüssel-Symbol und füge deinen kostenlosen Key von aistudio.google.com/apikey ein – danach können wir ganz normal und frei über alles schreiben."
+        }
+    }
+
+    private fun scaleBitmapForAi(src: Bitmap, maxDimension: Int = 1024): Bitmap {
+        val w = src.width
+        val h = src.height
+        val longest = maxOf(w, h)
+        if (longest <= maxDimension) return src
+        val ratio = maxDimension.toFloat() / longest.toFloat()
+        val newW = (w * ratio).roundToInt().coerceAtLeast(1)
+        val newH = (h * ratio).roundToInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(src, newW, newH, true)
+    }
+
+    private fun extractJsonObject(raw: String): JSONObject? {
+        val stripped = raw
+            .replace("```json", "", ignoreCase = true)
+            .replace("```", "")
+            .trim()
+        val start = stripped.indexOf('{')
+        val end = stripped.lastIndexOf('}')
+        if (start < 0 || end <= start) return null
+        return runCatching { JSONObject(stripped.substring(start, end + 1)) }.getOrNull()
+    }
+
+    private fun parseIsFoodFlag(parsed: JSONObject): Boolean {
+        val key = when {
+            parsed.has("isFood") -> "isFood"
+            parsed.has("is_food") -> "is_food"
+            else -> null
+        } ?: return true
+        val rawVal = parsed.opt(key)
+        return when (rawVal) {
+            is Boolean -> rawVal
+            is String -> rawVal.equals("true", ignoreCase = true) || rawVal == "1" || rawVal.equals("ja", ignoreCase = true)
+            is Number -> rawVal.toInt() != 0
+            else -> true
         }
     }
 
@@ -302,18 +372,20 @@ object NutritionAiService {
         }
 
         try {
+            val resized = scaleBitmapForAi(bitmap, 1024)
             val stream = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 82, stream)
+            resized.compress(Bitmap.CompressFormat.JPEG, 82, stream)
             val base64Image = Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
 
+            val hintClause = if (userHint.isNotBlank()) "Zusätzlicher Hinweis des Nutzers: '$userHint'. " else ""
             val prompt =
-                "Prüfe ZUERST streng, ob auf diesem Foto tatsächlich essbare Lebensmittel oder Getränke zu sehen sind. " +
-                "Wenn KEIN Essen oder Getränk zu sehen ist (z. B. Tier/Katze, Mensch, Gegenstand, Tastatur, leerer Tisch), " +
-                "antworte mit isFood=false, calories=0, estimatedGrams=0, protein=0, carbs=0, fat=0 und beschreibe in confidenceNote kurz auf Deutsch, was stattdessen auf dem Foto zu sehen ist. " +
-                "Nur wenn wirklich Essen/Getränke zu sehen sind: setze isFood=true, erkenne alle sichtbaren Lebensmittel, schätze realistische Grammzahlen und berechne Gesamtkalorien, Proteine, Kohlenhydrate und Fette in Gramm. " +
-                "Hinweis des Nutzers: '$userHint'. " +
-                "Antworte ausschließlich als valides JSON mit den Keys: " +
-                "isFood (Boolean), mealName (String), estimatedGrams (Zahl), calories (Ganzzahl), protein (Zahl), carbs (Zahl), fat (Zahl), confidenceNote (kurzer Satz auf Deutsch)."
+                "Du bist ein präziser Ernährungs-Scanner. Analysiere dieses Foto. " +
+                "Erkenne alle essbaren Lebensmittel, Obst (auch ungeschält wie Bananen, Äpfel), Gemüse, Snacks, verpackte Produkte oder Getränke. " +
+                "Wenn mehrere Stücke zu sehen sind (z. B. 6 Bananen), zähle sie, berechne essbares Nettogewicht und Gesamtnährwerte für alle sichtbaren Stücke und nenne die Stückzahl im mealName (z. B. '6 Bananen'). " +
+                "Nur wenn definitiv KEIN Lebensmittel/Getränk auf dem Foto ist (z. B. leere Wand, Tastatur, Haustier), setze isFood=false und beschreibe kurz in confidenceNote, was stattdessen zu sehen ist. " +
+                hintClause +
+                "Antworte ausschließlich als valides JSON-Objekt mit genau diesen Feldern: " +
+                "{\"isFood\": true, \"mealName\": \"Name auf Deutsch\", \"estimatedGrams\": 120, \"calories\": 105, \"protein\": 1.3, \"carbs\": 27.0, \"fat\": 0.4, \"confidenceNote\": \"Kurze deutsche Begründung inkl. Stückzahl/Portion\"}."
 
             val payload = JSONObject().apply {
                 put("contents", JSONArray().put(JSONObject().apply {
@@ -325,9 +397,14 @@ object NutritionAiService {
                         }))
                     })
                 }))
+                put("generationConfig", JSONObject().apply {
+                    put("temperature", 0.2)
+                    put("maxOutputTokens", 512)
+                    put("responseMimeType", "application/json")
+                })
             }
 
-            val (ok, rawText) = callGeminiGenerateContent(apiKey, payload.toString())
+            val (ok, rawText) = callGeminiGenerateContent(apiKey, payload, fastNoThinking = true)
             if (!ok) {
                 return@withContext PhotoMealEstimate(
                     mealName = "KI nicht erreichbar",
@@ -342,14 +419,28 @@ object NutritionAiService {
                 )
             }
 
-            val cleaned = rawText
-                .removePrefix("```json")
-                .removePrefix("```")
-                .removeSuffix("```")
-                .trim()
+            val parsed = extractJsonObject(rawText)
+                ?: return@withContext PhotoMealEstimate(
+                    mealName = "Auswertung fehlgeschlagen",
+                    estimatedGrams = 0f,
+                    calories = 0,
+                    protein = 0f,
+                    carbs = 0f,
+                    fat = 0f,
+                    confidenceNote = "Die Antwort der KI hatte ein unerwartetes Format (${rawText.take(90)}). Bitte nochmal versuchen.",
+                    detectedByAi = false,
+                    isFood = false
+                )
 
-            val parsed = JSONObject(cleaned)
-            val isFood = parsed.optBoolean("isFood", false)
+            val pVal = parsed.optDouble("protein", 0.0).toFloat().coerceAtLeast(0f)
+            val cVal = parsed.optDouble("carbs", 0.0).toFloat().coerceAtLeast(0f)
+            val fVal = parsed.optDouble("fat", 0.0).toFloat().coerceAtLeast(0f)
+            val kcalRaw = parsed.optDouble("calories", 0.0).roundToInt()
+            val kcalVal = if (kcalRaw > 0) kcalRaw else (pVal * 4f + cVal * 4f + fVal * 9f).roundToInt()
+            val gramsVal = parsed.optDouble("estimatedGrams", 0.0).toFloat().coerceAtLeast(0f)
+            val mealNameRaw = parsed.optString("mealName", "").trim()
+
+            val isFood = parseIsFoodFlag(parsed) || (kcalVal > 0 && mealNameRaw.isNotBlank() && !mealNameRaw.equals("Kein Essen", ignoreCase = true))
             if (!isFood) {
                 return@withContext PhotoMealEstimate(
                     mealName = "Kein Essen erkannt",
@@ -364,20 +455,14 @@ object NutritionAiService {
                 )
             }
 
-            val pVal = parsed.optDouble("protein", 0.0).toFloat().coerceAtLeast(0f)
-            val cVal = parsed.optDouble("carbs", 0.0).toFloat().coerceAtLeast(0f)
-            val fVal = parsed.optDouble("fat", 0.0).toFloat().coerceAtLeast(0f)
-            val kcalRaw = parsed.optInt("calories", 0)
-            val kcalVal = if (kcalRaw > 0) kcalRaw else (pVal * 4f + cVal * 4f + fVal * 9f).roundToInt()
-
             PhotoMealEstimate(
-                mealName = parsed.optString("mealName").ifBlank { userHint.ifBlank { "Mahlzeit (AI)" } },
-                estimatedGrams = parsed.optDouble("estimatedGrams", 0.0).toFloat().coerceAtLeast(0f),
+                mealName = mealNameRaw.ifBlank { userHint.ifBlank { "Mahlzeit (AI)" } },
+                estimatedGrams = if (gramsVal > 0f) gramsVal else 100f,
                 calories = kcalVal,
                 protein = pVal,
                 carbs = cVal,
                 fat = fVal,
-                confidenceNote = "Mit AI erkannt: " + parsed.optString("confidenceNote", "Mengen & Durchschnittswerte automatisch berechnet"),
+                confidenceNote = parsed.optString("confidenceNote", "Mengen & Durchschnittswerte automatisch geschätzt"),
                 detectedByAi = true,
                 isFood = true
             )
@@ -389,7 +474,7 @@ object NutritionAiService {
                 protein = 0f,
                 carbs = 0f,
                 fat = 0f,
-                confidenceNote = "Die Antwort der KI konnte nicht gelesen werden. Bitte mach das Foto bei gutem Licht noch einmal.",
+                confidenceNote = "Fehler bei der Foto-Auswertung: ${e.localizedMessage ?: "Unbekannter Fehler"}. Bitte nochmal versuchen.",
                 detectedByAi = false,
                 isFood = false
             )

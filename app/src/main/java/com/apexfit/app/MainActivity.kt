@@ -788,7 +788,7 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 modifier = Modifier.clickable { runUpdateCheck(openDialogOnResult = true) }
                             ) {
-                                Text("APEX FIT 4.12", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen)
+                                Text("APEX FIT 4.14", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen)
                                 if (availableUpdate?.isUpdateAvailable == true) {
                                     Box(Modifier.size(8.dp).background(AccentGreen, RoundedCornerShape(99.dp)))
                                 }

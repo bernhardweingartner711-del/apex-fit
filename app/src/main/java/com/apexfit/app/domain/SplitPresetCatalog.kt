@@ -56,10 +56,10 @@ object SplitPresetCatalog {
         SplitOption(
             code = "UL_4X",
             shortLabel = "OK / UK (4T)",
-            title = "Ober / Unter / Ober / Unter",
+            title = "Ober / Unter / Ober / Unter (V-Taper)",
             daysPerWeek = 4,
-            dayPreview = "Tag 1: OK A • Tag 2: UK A • Tag 3: OK B • Tag 4: UK B",
-            description = "Der 4-Tage-Klassiker – jeder Muskel 2× pro Woche mit optimaler Erholung."
+            dayPreview = "OK A • UK A • OK B • UK B (58 Sätze/Woche)",
+            description = "V-Taper-Fokus: 10 Sätze Lat, 8 Sätze seitliche Schulter (3×/Wo.), obere Brust & kompakter Unterkörper ohne Ballast."
         ),
         SplitOption(
             code = "PPL_UL_5X",
@@ -149,39 +149,37 @@ object SplitPresetCatalog {
     )
 
     private fun buildUpperLower4x(): List<WorkoutTemplateEntity> = listOf(
-        // Tag 1 - Oberkoerper A
+        // Tag 1 - Oberkoerper A (17 Saetze: Obere Brust, Lat-Breite, Schulterkappen, Arm-Supersatz)
         tmpl("UL_4X", "1", "Tag 1 – Oberkörper A", 1, "Schrägbankdrücken (Kurzhantel)", "Obere Brust", 3, 6, 8),
         tmpl("UL_4X", "1", "Tag 1 – Oberkörper A", 2, "Breiter Latzug (Kabelzug)", "Latissimus", 3, 8, 10),
-        tmpl("UL_4X", "1", "Tag 1 – Oberkörper A", 3, "Flachbankdrücken (Langhantel)", "Brust", 2, 6, 8),
-        tmpl("UL_4X", "1", "Tag 1 – Oberkörper A", 4, "Brustgestütztes Rudern (Maschine)", "Oberer Rücken", 3, 8, 10),
-        tmpl("UL_4X", "1", "Tag 1 – Oberkörper A", 5, "Seitheben (Kurzhantel)", "Seitliche Schulter", 3, 12, 15, 1.25f),
+        tmpl("UL_4X", "1", "Tag 1 – Oberkörper A", 3, "Seitheben (Kabelzug)", "Seitliche Schulter", 3, 12, 15, 1.25f),
+        tmpl("UL_4X", "1", "Tag 1 – Oberkörper A", 4, "Brustgestütztes Rudern (Breit, Maschine)", "Oberer Rücken", 2, 8, 10),
+        tmpl("UL_4X", "1", "Tag 1 – Oberkörper A", 5, "Kabel-Pullover / Überzüge (Kabelzug)", "Latissimus", 2, 10, 12),
         tmpl("UL_4X", "1", "Tag 1 – Oberkörper A", 6, "Overhead Trizeps-Extension (Kabelzug)", "Trizeps", 2, 10, 12),
         tmpl("UL_4X", "1", "Tag 1 – Oberkörper A", 7, "Hammer Curls (Kurzhantel)", "Bizeps", 2, 10, 12, 1.25f),
 
-        // Tag 2 - Unterkoerper A
+        // Tag 2 - Unterkoerper A (12 Saetze: Quads, Hamstrings, Waden + 3. Seitheben-Reiz)
         tmpl("UL_4X", "2", "Tag 2 – Unterkörper A", 1, "Kniebeugen (Langhantel)", "Quads", 3, 6, 8),
-        tmpl("UL_4X", "2", "Tag 2 – Unterkörper A", 2, "Rumänisches Kreuzheben (Langhantel)", "Hamstrings", 3, 8, 10),
-        tmpl("UL_4X", "2", "Tag 2 – Unterkörper A", 3, "Beinstrecker (Maschine)", "Quads", 3, 10, 12),
-        tmpl("UL_4X", "2", "Tag 2 – Unterkörper A", 4, "Beinbeugen (Sitzend, Maschine)", "Hamstrings", 2, 10, 12),
-        tmpl("UL_4X", "2", "Tag 2 – Unterkörper A", 5, "Adduktion (Maschine)", "Adduktoren", 2, 12, 15),
-        tmpl("UL_4X", "2", "Tag 2 – Unterkörper A", 6, "Wadenheben (Stehend)", "Waden", 3, 10, 15),
+        tmpl("UL_4X", "2", "Tag 2 – Unterkörper A", 2, "Beinbeugen (Sitzend, Maschine)", "Hamstrings", 3, 10, 12),
+        tmpl("UL_4X", "2", "Tag 2 – Unterkörper A", 3, "Beinstrecker (Maschine)", "Quads", 2, 10, 12),
+        tmpl("UL_4X", "2", "Tag 2 – Unterkörper A", 4, "Wadenheben (Stehend)", "Waden", 2, 10, 15),
+        tmpl("UL_4X", "2", "Tag 2 – Unterkörper A", 5, "Seitheben (Kurzhantel)", "Seitliche Schulter", 2, 12, 15, 1.25f),
 
-        // Tag 3 - Oberkoerper B
-        tmpl("UL_4X", "3", "Tag 3 – Oberkörper B", 1, "Schulterdrücken (Kurzhantel)", "Vordere Schulter", 3, 8, 10),
-        tmpl("UL_4X", "3", "Tag 3 – Oberkörper B", 2, "Klimmzüge", "Latissimus", 3, 6, 10),
-        tmpl("UL_4X", "3", "Tag 3 – Oberkörper B", 3, "Butterfly (Maschine)", "Brust", 3, 10, 12),
-        tmpl("UL_4X", "3", "Tag 3 – Oberkörper B", 4, "Sitzendes Rudern (Enger Griff, Kabelzug)", "Oberer Rücken", 3, 8, 10),
+        // Tag 3 - Oberkoerper B (17 Saetze: Schultern frisch am Start, Lat-Tiefe, Haltung, Arme)
+        tmpl("UL_4X", "3", "Tag 3 – Oberkörper B", 1, "Seitheben (Kabelzug)", "Seitliche Schulter", 3, 12, 15, 1.25f),
+        tmpl("UL_4X", "3", "Tag 3 – Oberkörper B", 2, "Latzug (Enger Griff, Kabelzug)", "Latissimus", 3, 8, 10),
+        tmpl("UL_4X", "3", "Tag 3 – Oberkörper B", 3, "Brustpresse (Maschine)", "Brust", 2, 8, 12),
+        tmpl("UL_4X", "3", "Tag 3 – Oberkörper B", 4, "Enges Kabelrudern (Tief zur Hüfte)", "Latissimus", 2, 8, 10),
         tmpl("UL_4X", "3", "Tag 3 – Oberkörper B", 5, "Reverse Butterfly (Maschine)", "Hintere Schulter", 3, 12, 15),
-        tmpl("UL_4X", "3", "Tag 3 – Oberkörper B", 6, "Trizepsdrücken (Seil, Kabelzug)", "Trizeps", 3, 10, 12),
-        tmpl("UL_4X", "3", "Tag 3 – Oberkörper B", 7, "Bizeps Curls (Schrägbank, Kurzhantel)", "Bizeps", 3, 10, 12, 1.25f),
+        tmpl("UL_4X", "3", "Tag 3 – Oberkörper B", 6, "Trizepsdrücken (Seil, Kabelzug)", "Trizeps", 2, 10, 12),
+        tmpl("UL_4X", "3", "Tag 3 – Oberkörper B", 7, "Bizeps Curls (Schrägbank, Kurzhantel)", "Bizeps", 2, 10, 12, 1.25f),
 
-        // Tag 4 - Unterkoerper B
-        tmpl("UL_4X", "4", "Tag 4 – Unterkörper B", 1, "Beinpresse", "Quads", 3, 8, 10, 5.0f),
-        tmpl("UL_4X", "4", "Tag 4 – Unterkörper B", 2, "Beinbeugen (Liegend, Maschine)", "Hamstrings", 3, 10, 12),
-        tmpl("UL_4X", "4", "Tag 4 – Unterkörper B", 3, "Bulgarian Split Squats (Kurzhantel)", "Quads", 2, 8, 10),
-        tmpl("UL_4X", "4", "Tag 4 – Unterkörper B", 4, "Hip Thrust (Langhantel)", "Glutes / Unterer Rücken", 3, 8, 10),
-        tmpl("UL_4X", "4", "Tag 4 – Unterkörper B", 5, "Abduktion (Maschine)", "Abduktoren", 2, 12, 15),
-        tmpl("UL_4X", "4", "Tag 4 – Unterkörper B", 6, "Wadenheben (Sitzend)", "Waden", 3, 12, 15)
+        // Tag 4 - Unterkoerper B (12 Saetze: Hintere Kette, Beinpresse, Waden, gerader Bauch)
+        tmpl("UL_4X", "4", "Tag 4 – Unterkörper B", 1, "Rumänisches Kreuzheben (Langhantel)", "Hamstrings", 3, 6, 8),
+        tmpl("UL_4X", "4", "Tag 4 – Unterkörper B", 2, "Beinpresse", "Quads", 3, 8, 10, 5.0f),
+        tmpl("UL_4X", "4", "Tag 4 – Unterkörper B", 3, "Beinbeugen (Liegend, Maschine)", "Hamstrings", 2, 10, 12),
+        tmpl("UL_4X", "4", "Tag 4 – Unterkörper B", 4, "Wadenheben (Sitzend)", "Waden", 2, 12, 15),
+        tmpl("UL_4X", "4", "Tag 4 – Unterkörper B", 5, "Cable Crunches (Kabelzug)", "Bauch", 2, 10, 12)
     )
 
     private fun buildPplUl5x(): List<WorkoutTemplateEntity> = listOf(

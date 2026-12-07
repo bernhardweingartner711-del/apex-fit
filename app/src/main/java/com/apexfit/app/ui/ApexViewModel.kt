@@ -1,6 +1,7 @@
 package com.apexfit.app.ui
 
 import android.app.Application
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -193,12 +194,68 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
             if (missingExercises.isNotEmpty()) dao.insertExercises(missingExercises)
         }
         if (dao.countTemplates() == 0) dao.insertTemplates(SeedData.defaultWorkoutTemplates())
+        // Extra V-Taper Uebungen fuer den Katalog sicherstellen
+        val currentCatalog = dao.getCatalogOnce()
+        val existingCatNames = currentCatalog.map { it.name.lowercase() }.toSet()
+        val extraVTaperCatalog = listOf(
+            ExerciseCatalogEntity(
+                name = "Kabel-Pullover / Überzüge (Kabelzug)",
+                muscleGroup = "Latissimus",
+                equipment = "Kabelzug",
+                defaultUnit = "kg",
+                defaultWeightStep = 2.5f,
+                setupNote = "Seil oder gerade Stange oben, leicht nach vorne lehnen",
+                instructions = "1. Arme fast gestreckt halten (minimale Beugung im Ellenbogen).\n2. Stange/Seil in einem Bogen bis vor die Oberschenkel ziehen.\n3. Unten kurz den Latissimus anspannen, kontrolliert in volle Dehnung zurück.",
+                visualType = "PULL_VERT"
+            ),
+            ExerciseCatalogEntity(
+                name = "Enges Kabelrudern (Tief zur Hüfte)",
+                muscleGroup = "Latissimus",
+                equipment = "Kabelzug",
+                defaultUnit = "kg",
+                defaultWeightStep = 2.5f,
+                setupNote = "Enger Parallelgriff, Ellenbogen nah am Körper zur Hüfte",
+                instructions = "1. Aufrecht sitzen, Brust leicht raus, Schultern tief.\n2. Ellenbogen eng am Körper entlang tief Richtung Hüfte ziehen (nicht zur Brust).\n3. Kontrolliert vorlassen und den Lat voll dehnen.",
+                visualType = "ROW"
+            ),
+            ExerciseCatalogEntity(
+                name = "Brustgestütztes Rudern (Breit, Maschine)",
+                muscleGroup = "Oberer Rücken",
+                equipment = "Maschine",
+                defaultUnit = "kg",
+                defaultWeightStep = 2.5f,
+                setupNote = "Brust fest am Polster, weiter Obergriff",
+                instructions = "1. Brust dauerhaft am Polster halten, kein Schwung aus dem unteren Rücken.\n2. Ellenbogen leicht ausgestellt nach hinten ziehen und Schulterblätter zusammenführen.\n3. Langsam und kontrolliert zurückführen.",
+                visualType = "ROW"
+            ),
+            ExerciseCatalogEntity(
+                name = "Cable Crunches (Kabelzug)",
+                muscleGroup = "Bauch",
+                equipment = "Kabelzug",
+                defaultUnit = "kg",
+                defaultWeightStep = 2.5f,
+                setupNote = "Seil am oberen Kabelzug, kniend",
+                instructions = "1. Seil seitlich am Kopf/Nacken fixieren, Hüfte bleibt ruhig.\n2. Wirbelsäule aktiv einrollen (Rippen Richtung Becken ziehen), nicht aus der Hüfte kippen.\n3. Oben kontrolliert in leichte Streckung zurückgehen.",
+                visualType = "CORE"
+            )
+        ).filter { it.name.lowercase() !in existingCatNames }
+        if (extraVTaperCatalog.isNotEmpty()) dao.insertExercises(extraVTaperCatalog)
+
         val existingTemplates = dao.observeTemplates().first()
         val existingSplitTypes = existingTemplates.map { it.splitType }.toSet()
         val missingExtraTemplates = SplitPresetCatalog.extraSplitTemplates()
             .filter { it.splitType !in existingSplitTypes }
         if (missingExtraTemplates.isNotEmpty()) {
             dao.insertTemplates(missingExtraTemplates)
+        }
+
+        // Einmalige Migration: altes 68-Saetze-UL_4X-Preset durch neuen V-Taper-Plan (58 Saetze) ersetzen
+        val migPrefs = appContext.getSharedPreferences("apex_split_migrations", Context.MODE_PRIVATE)
+        if (!migPrefs.getBoolean("ul4x_vtaper_v414_done", false)) {
+            val oldUl4x = dao.observeTemplates().first().filter { it.splitType == "UL_4X" }
+            oldUl4x.forEach { dao.deleteTemplate(it) }
+            dao.insertTemplates(SplitPresetCatalog.templatesForSplit("UL_4X"))
+            migPrefs.edit().putBoolean("ul4x_vtaper_v414_done", true).apply()
         }
         val existingRecipes = dao.getRecipesOnce()
         if (existingRecipes.isEmpty()) {

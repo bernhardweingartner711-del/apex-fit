@@ -2,6 +2,12 @@ package com.apexfit.app.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,6 +34,41 @@ import com.apexfit.app.domain.CaffeineDecayCalculator
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
+
+private fun createTempMealPhotoFile(context: Context): File {
+    val dir = File(context.cacheDir, "meal_photos").apply { mkdirs() }
+    return File(dir, "meal_${System.currentTimeMillis()}.jpg")
+}
+
+private fun decodeMealPhotoFile(file: File, maxDimension: Int = 1024): Bitmap? {
+    if (!file.exists() || file.length() == 0L) return null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    var sample = 1
+    while (bounds.outWidth / sample > maxDimension * 2 || bounds.outHeight / sample > maxDimension * 2) {
+        sample *= 2
+    }
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    val rawBmp = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
+
+    val rotationDegrees = runCatching {
+        when (ExifInterface(file.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+    }.getOrDefault(0f)
+
+    return if (rotationDegrees != 0f) {
+        val m = Matrix().apply { postRotate(rotationDegrees) }
+        Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, m, true)
+    } else {
+        rawBmp
+    }
+}
 
 @Composable
 fun NutritionHubScreen(
@@ -121,8 +162,25 @@ private fun MealDetailSubScreen(
     var searchQuery by remember { mutableStateOf("") }
     var showScanner by remember { mutableStateOf(false) }
 
-    val aiPhotoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp: Bitmap? ->
-        if (bmp != null) vm.analyzeFoodPhoto(bmp, searchQuery)
+    var pendingPhotoFile by remember { mutableStateOf<File?>(null) }
+
+    val aiFullPhotoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success: Boolean ->
+        val f = pendingPhotoFile
+        if (success && f != null) {
+            val bmp = decodeMealPhotoFile(f, 1024)
+            runCatching { f.delete() }
+            if (bmp != null) {
+                vm.analyzeFoodPhoto(bmp, searchQuery)
+            }
+        }
+        pendingPhotoFile = null
+    }
+
+    fun launchFullResMealCamera() {
+        val f = createTempMealPhotoFile(context)
+        pendingPhotoFile = f
+        val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
+        aiFullPhotoLauncher.launch(uri)
     }
 
     if (showScanner) {
@@ -135,7 +193,7 @@ private fun MealDetailSubScreen(
         )
     }
 
-    // Automatisches KI-Foto-Ergebnis (prüft zuerst, ob wirklich Essen auf dem Foto ist)
+    // Automatisches KI-Foto-Ergebnis (volle Auflösung + Portionsanpassung)
     photoEstimate?.let { est ->
         if (!est.isFood) {
             AlertDialog(
@@ -145,10 +203,25 @@ private fun MealDetailSubScreen(
                 title = { Text(est.mealName, style = MaterialTheme.typography.titleMedium, color = AccentAmber) },
                 text = { Text(est.confidenceNote, style = MaterialTheme.typography.bodyMedium, color = OnBgColor) },
                 confirmButton = {
-                    Button(onClick = { vm.clearPhotoEstimate() }) { Text("OK") }
+                    Button(onClick = {
+                        vm.clearPhotoEstimate()
+                        launchFullResMealCamera()
+                    }) { Text("Neues Foto") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { vm.clearPhotoEstimate() }) { Text("Schließen") }
                 }
             )
         } else {
+            val baseGrams = est.estimatedGrams.coerceAtLeast(1f)
+            var adjustedGramsStr by remember(est) { mutableStateOf(baseGrams.roundToInt().toString()) }
+            val chosenGrams = adjustedGramsStr.replace(",", ".").toFloatOrNull()?.coerceAtLeast(1f) ?: baseGrams
+            val scale = chosenGrams / baseGrams
+            val scaledKcal = (est.calories * scale).roundToInt()
+            val scaledP = est.protein * scale
+            val scaledC = est.carbs * scale
+            val scaledF = est.fat * scale
+
             AlertDialog(
                 onDismissRequest = { vm.clearPhotoEstimate() },
                 containerColor = CardBg,
@@ -162,12 +235,20 @@ private fun MealDetailSubScreen(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(est.confidenceNote, style = MaterialTheme.typography.bodySmall, color = AccentBlue)
+                        OutlinedTextField(
+                            value = adjustedGramsStr,
+                            onValueChange = { adjustedGramsStr = it },
+                            label = { Text("Menge anpassen (g)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         McSlot(modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("Geschätzte Menge: ca. ${est.estimatedGrams.roundToInt()} g", fontWeight = FontWeight.Bold, color = OnBgColor)
-                                Text("${est.calories} kcal", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen, style = MaterialTheme.typography.titleMedium)
+                                Text("Menge: ${chosenGrams.roundToInt()} g", fontWeight = FontWeight.Bold, color = OnBgColor)
+                                Text("$scaledKcal kcal", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "Proteine: ${est.protein.roundToInt()} g • Kohlenhydrate: ${est.carbs.roundToInt()} g • Fette: ${est.fat.roundToInt()} g",
+                                    "Proteine: ${scaledP.roundToInt()} g • Kohlenhydrate: ${scaledC.roundToInt()} g • Fette: ${scaledF.roundToInt()} g",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MutedText
                                 )
@@ -179,17 +260,17 @@ private fun MealDetailSubScreen(
                     Button(onClick = {
                         vm.logFood(
                             name = "${est.mealName} (AI)",
-                            grams = est.estimatedGrams,
-                            calories = est.calories,
-                            protein = est.protein,
-                            carbs = est.carbs,
-                            fat = est.fat,
+                            grams = chosenGrams,
+                            calories = scaledKcal,
+                            protein = scaledP,
+                            carbs = scaledC,
+                            fat = scaledF,
                             source = "PHOTO_AI",
                             mealCategory = mealCode,
                             date = dateStr
                         )
                         vm.clearPhotoEstimate()
-                    }) { Text("Direkt übernehmen") }
+                    }) { Text("Übernehmen") }
                 },
                 dismissButton = { TextButton(onClick = { vm.clearPhotoEstimate() }) { Text("Abbrechen") } }
             )
@@ -296,7 +377,12 @@ private fun MealDetailSubScreen(
             }
         }
 
-        if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        if (isLoading) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = AccentGreen)
+                Text("KI analysiert Foto / Produkt...", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
+            }
+        }
 
         // Liste
         LazyColumn(
@@ -419,7 +505,7 @@ private fun MealDetailSubScreen(
             FilledTonalIconButton(onClick = { showScanner = true }, modifier = Modifier.size(50.dp)) {
                 Icon(Icons.Default.QrCodeScanner, contentDescription = "Barcode")
             }
-            FilledIconButton(onClick = { aiPhotoLauncher.launch(null) }, modifier = Modifier.size(50.dp)) {
+            FilledIconButton(onClick = { launchFullResMealCamera() }, modifier = Modifier.size(50.dp)) {
                 Icon(Icons.Default.CameraAlt, contentDescription = "KI-Foto")
             }
         }
