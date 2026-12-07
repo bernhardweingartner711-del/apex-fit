@@ -22,7 +22,17 @@ android {
         buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey\"")
         buildConfigField("int", "APEX_BUILD_NUMBER", "$apexBuildNumber")
     }
-
+signingConfigs {
+        getByName("debug") {
+            val fixedKeystore = file("apex-debug.keystore")
+            if (fixedKeystore.exists()) {
+                storeFile = fixedKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
