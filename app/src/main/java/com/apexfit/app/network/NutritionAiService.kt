@@ -39,11 +39,6 @@ data class PhotoMealEstimate(
     val isFood: Boolean = true
 )
 
-data class BodyFatPhotoEstimate(
-    val estimatedKfaPercent: Float,
-    val confidenceNote: String
-)
-
 data class ImportedRecipeResult(
     val title: String,
     val prepMinutes: Int,
@@ -413,72 +408,6 @@ object NutritionAiService {
             carbsPer100g = est.carbs * factor,
             fatPer100g = est.fat * factor
         )
-    }
-
-    suspend fun estimateBodyFatFromPhoto(
-        bitmap: Bitmap,
-        isMale: Boolean,
-        weightKg: Float,
-        heightCm: Int
-    ): BodyFatPhotoEstimate = withContext(Dispatchers.IO) {
-        val apiKey = effectiveApiKey()
-        if (apiKey.isBlank()) {
-            val fallback = if (isMale) 15.0f else 23.0f
-            return@withContext BodyFatPhotoEstimate(
-                estimatedKfaPercent = fallback,
-                confidenceNote = "Offline-Richtwert ($fallback%) – füge im AI-Chat oben deinen Gemini API-Key ein für echte Foto-Auswertung."
-            )
-        }
-
-        try {
-            val stream = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 80, stream)
-            val base64Image = Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
-
-            val sexLabel = if (isMale) "männlich" else "weiblich"
-            val prompt =
-                "Schätze anhand dieses Körper-Fotos den ungefähren Körperfettanteil (KFA in %) einer $sexLabel Person ($weightKg kg, $heightCm cm). " +
-                "Antworte ausschließlich als JSON mit den Keys: estimatedKfaPercent (Zahl zwischen 6 und 45), confidenceNote (kurzer Satz auf Deutsch)."
-
-            val payload = JSONObject().apply {
-                put("contents", JSONArray().put(JSONObject().apply {
-                    put("parts", JSONArray().apply {
-                        put(JSONObject().put("text", prompt))
-                        put(JSONObject().put("inline_data", JSONObject().apply {
-                            put("mime_type", "image/jpeg")
-                            put("data", base64Image)
-                        }))
-                    })
-                }))
-            }
-
-            val (ok, rawText) = callGeminiGenerateContent(apiKey, payload.toString())
-            if (!ok) {
-                val fallback = if (isMale) 15.0f else 23.0f
-                return@withContext BodyFatPhotoEstimate(fallback, "Orientierungswert ($fallback%) gesetzt.")
-            }
-
-            val cleaned = rawText
-                .removePrefix("```json")
-                .removePrefix("```")
-                .removeSuffix("```")
-                .trim()
-
-            val parsed = JSONObject(cleaned)
-            val kfa = parsed.optDouble("estimatedKfaPercent", if (isMale) 15.0 else 23.0)
-                .toFloat()
-                .coerceIn(6f, 45f)
-            BodyFatPhotoEstimate(
-                estimatedKfaPercent = kfa,
-                confidenceNote = "Mit AI erkannt: " + parsed.optString("confidenceNote", "KFA-Schätzung aus Foto")
-            )
-        } catch (e: Exception) {
-            val fallback = if (isMale) 15.0f else 23.0f
-            BodyFatPhotoEstimate(
-                estimatedKfaPercent = fallback,
-                confidenceNote = "Orientierungswert ($fallback%) gesetzt."
-            )
-        }
     }
 
     suspend fun fetchProductByBarcode(barcode: String): ScannedProductResult? = withContext(Dispatchers.IO) {

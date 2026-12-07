@@ -24,6 +24,8 @@ import com.apexfit.app.domain.AiTrainingCoachPlan
 import com.apexfit.app.domain.ProgressAnalytics
 import com.apexfit.app.domain.ProgressiveOverloadEngine
 import com.apexfit.app.domain.WarmupCalculator
+import com.apexfit.app.network.ExerciseDbPickItem
+import com.apexfit.app.network.ExerciseMediaRepository
 import com.apexfit.app.timer.RestTimerNotifier
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -284,6 +286,65 @@ fun TrainingOverloadScreen(
         val visualType = catItem?.visualType ?: SeedData.visualTypeForMuscle(tmpl.muscleGroup)
         val history = allSets.filter { it.exerciseName == tmpl.exerciseName }
         val chartPoints = remember(history, tmpl.unit) { ProgressAnalytics.exercise1RMHistory(history, tmpl.unit) }
+        var showPhotoPicker by remember(tmpl) { mutableStateOf(false) }
+
+        if (showPhotoPicker) {
+            var photoSearch by remember { mutableStateOf("") }
+            var pickerItems by remember { mutableStateOf<List<ExerciseDbPickItem>>(emptyList()) }
+            LaunchedEffect(photoSearch, tmpl.muscleGroup) {
+                pickerItems = ExerciseMediaRepository.searchCatalogForPicker(context, photoSearch, tmpl.muscleGroup)
+            }
+            AlertDialog(
+                onDismissRequest = { showPhotoPicker = false },
+                containerColor = CardBg,
+                title = {
+                    Column {
+                        Text("1:1 Foto wählen", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
+                        Text(tmpl.exerciseName, style = MaterialTheme.typography.titleMedium)
+                    }
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = photoSearch,
+                            onValueChange = { photoSearch = it },
+                            label = { Text("Engl. Übungsname suchen (z. B. curl, press)...") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        LazyColumn(
+                            modifier = Modifier.heightIn(max = 320.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(pickerItems, key = { it.id }) { item ->
+                                McSlot(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            ExerciseMediaRepository.saveUserPhotoOverride(context, tmpl.exerciseName, item.id)
+                                            showPhotoPicker = false
+                                        }
+                                ) {
+                                    Column(Modifier.padding(10.dp)) {
+                                        Text(item.displayName, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = OnBgColor)
+                                        Text("${item.equipment} • ${item.primaryMuscles}", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        ExerciseMediaRepository.clearUserPhotoOverride(context, tmpl.exerciseName)
+                        showPhotoPicker = false
+                    }) { Text("Auto-Reset") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showPhotoPicker = false }) { Text("Abbrechen") }
+                }
+            )
+        }
 
         AlertDialog(
             onDismissRequest = { infoAndChartTarget = null },
@@ -292,11 +353,20 @@ fun TrainingOverloadScreen(
             text = {
                 LazyColumn(modifier = Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
-                        ExerciseVisualCanvas(
-                            visualType = visualType,
-                            muscleGroup = tmpl.muscleGroup,
-                            exerciseName = tmpl.exerciseName
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ExerciseVisualCanvas(
+                                visualType = visualType,
+                                muscleGroup = tmpl.muscleGroup,
+                                exerciseName = tmpl.exerciseName
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { showPhotoPicker = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                                    Icon(Icons.Default.ImageSearch, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Foto manuell zuordnen", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
                     }
                     item {
                         Text("Ausführung", style = MaterialTheme.typography.titleSmall, color = AccentGreen)

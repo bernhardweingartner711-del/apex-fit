@@ -9,7 +9,6 @@ import com.apexfit.app.domain.HabitStreakEngine
 import com.apexfit.app.domain.NutritionCalculator
 import com.apexfit.app.health.HealthConnectManager
 import com.apexfit.app.health.HealthSummary
-import com.apexfit.app.network.BodyFatPhotoEstimate
 import com.apexfit.app.network.ImportedRecipeResult
 import com.apexfit.app.network.NutritionAiService
 import com.apexfit.app.network.PhotoMealEstimate
@@ -127,9 +126,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _photoEstimate = MutableStateFlow<PhotoMealEstimate?>(null)
     val photoEstimate: StateFlow<PhotoMealEstimate?> = _photoEstimate.asStateFlow()
-
-    private val _bodyFatPhotoEstimate = MutableStateFlow<BodyFatPhotoEstimate?>(null)
-    val bodyFatPhotoEstimate: StateFlow<BodyFatPhotoEstimate?> = _bodyFatPhotoEstimate.asStateFlow()
 
     private val _isLoadingExternal = MutableStateFlow(false)
     val isLoadingExternal: StateFlow<Boolean> = _isLoadingExternal.asStateFlow()
@@ -523,16 +519,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
             if (found == null) _statusBanner.value = "Barcode '$barcode' nicht gefunden"
         }
     }
-
-    fun estimateBodyFatFromPhoto(bitmap: Bitmap, isMale: Boolean, weightKg: Float, heightCm: Int) {
-        viewModelScope.launch {
-            _isLoadingExternal.value = true
-            _bodyFatPhotoEstimate.value = NutritionAiService.estimateBodyFatFromPhoto(bitmap, isMale, weightKg, heightCm)
-            _isLoadingExternal.value = false
-        }
-    }
-
-    fun clearBodyFatPhotoEstimate() { _bodyFatPhotoEstimate.value = null }
 
     fun searchOnlineProducts(query: String) {
         viewModelScope.launch {

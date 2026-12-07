@@ -21,7 +21,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.apexfit.app.data.DayExceptionEntity
@@ -70,25 +69,13 @@ fun CoachCalculatorScreen(
     healthSummary: HealthSummary = HealthSummary()
 ) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("apex_progress_prefs_v40", Context.MODE_PRIVATE) }
-    val photoKfaEstimate by vm.bodyFatPhotoEstimate.collectAsState()
-    val isLoading by vm.isLoadingExternal.collectAsState()
 
     var progressPhotos by remember { mutableStateOf(loadProgressPhotos(context)) }
-    var currentKfa by remember(healthSummary.bodyFatPercent) {
-        mutableFloatStateOf(healthSummary.bodyFatPercent ?: prefs.getFloat("current_kfa", if (profile.isMale) 16f else 24f))
-    }
-
     var activity by remember(profile) { mutableFloatStateOf(profile.activityMultiplier) }
     var phase by remember(profile) { mutableStateOf(profile.goalPhase) }
     var waterStr by remember(profile) { mutableStateOf(profile.waterGoalMl.toString()) }
 
     val activeWeightKg = healthSummary.latestWeightKg ?: weightLogs.firstOrNull()?.weightKg ?: profile.weightKg
-    val activeHeightCm = profile.heightCm
-
-    val kfaCameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp: Bitmap? ->
-        if (bmp != null) vm.estimateBodyFatFromPhoto(bmp, profile.isMale, activeWeightKg, activeHeightCm)
-    }
 
     val progressPhotoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp: Bitmap? ->
         if (bmp != null) {
@@ -97,7 +84,7 @@ fun CoachCalculatorScreen(
         }
     }
 
-    val calc = remember(activeWeightKg, profile.heightCm, profile.age, profile.isMale, activity, phase, healthSummary.leanBodyMassKg, healthSummary.bodyFatPercent, currentKfa) {
+    val calc = remember(activeWeightKg, profile.heightCm, profile.age, profile.isMale, activity, phase, healthSummary.leanBodyMassKg, healthSummary.bodyFatPercent) {
         NutritionCalculator.calculate(
             weightKg = activeWeightKg,
             heightCm = profile.heightCm,
@@ -106,7 +93,7 @@ fun CoachCalculatorScreen(
             activityMultiplier = activity,
             goalPhase = phase,
             leanBodyMassKg = healthSummary.leanBodyMassKg,
-            bodyFatPercent = healthSummary.bodyFatPercent ?: currentKfa
+            bodyFatPercent = healthSummary.bodyFatPercent
         )
     }
 
@@ -118,29 +105,6 @@ fun CoachCalculatorScreen(
     val carbs7d = last7Dates.map { d -> recentFoodLogs.filter { it.date == d.toString() }.sumOf { it.carbs.toDouble() }.toFloat() }
     val fat7d = last7Dates.map { d -> recentFoodLogs.filter { it.date == d.toString() }.sumOf { it.fat.toDouble() }.toFloat() }
 
-    photoKfaEstimate?.let { est ->
-        AlertDialog(
-            onDismissRequest = { vm.clearBodyFatPhotoEstimate() },
-            containerColor = CardBg,
-            shape = RoundedCornerShape(22.dp),
-            title = { Text("KI-Foto-KFA") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${"%.1f".format(est.estimatedKfaPercent)} %", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen, style = MaterialTheme.typography.titleLarge)
-                    Text(est.confidenceNote, style = MaterialTheme.typography.bodySmall, color = MutedText)
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    currentKfa = est.estimatedKfaPercent
-                    prefs.edit().putFloat("current_kfa", currentKfa).apply()
-                    vm.clearBodyFatPhotoEstimate()
-                }) { Text("Übernehmen") }
-            },
-            dismissButton = { TextButton(onClick = { vm.clearBodyFatPhotoEstimate() }) { Text("Verwerfen") } }
-        )
-    }
-
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -148,18 +112,10 @@ fun CoachCalculatorScreen(
         item {
             McCard(borderColor = AccentGreen.copy(alpha = 0.6f)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Körperdaten (Health Connect)", style = MaterialTheme.typography.titleMedium, color = AccentGreen)
-                            Text("Automatisch von Fitdays synchronisiert", style = MaterialTheme.typography.bodySmall, color = MutedText)
-                        }
-                        FilledTonalButton(onClick = { kfaCameraLauncher.launch(null) }) {
-                            Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("KI-Foto-KFA", style = MaterialTheme.typography.labelSmall)
-                        }
+                    Column {
+                        Text("Körperdaten (Health Connect)", style = MaterialTheme.typography.titleMedium, color = AccentGreen)
+                        Text("Automatisch von Fitdays synchronisiert", style = MaterialTheme.typography.bodySmall, color = MutedText)
                     }
-                    if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
 
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         McSlot(modifier = Modifier.weight(1f)) {
@@ -171,7 +127,11 @@ fun CoachCalculatorScreen(
                         McSlot(modifier = Modifier.weight(1f)) {
                             Column(Modifier.padding(10.dp)) {
                                 Text("KÖRPERFETT", style = MaterialTheme.typography.labelSmall, color = MutedText)
-                                Text("${"%.1f".format(currentKfa)} %", style = MaterialTheme.typography.titleMedium, color = AccentGreen)
+                                Text(
+                                    healthSummary.bodyFatPercent?.let { "${"%.1f".format(it)} %" } ?: "–",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = AccentGreen
+                                )
                             }
                         }
                     }
@@ -236,7 +196,6 @@ fun CoachCalculatorScreen(
             }
         }
 
-        // Automatische Katch-McArdle Kalorien-Karte (ohne manuelle Gewicht-/Geschlecht-/Alter-Felder!)
         item {
             val activityPresets = listOf(
                 1.35f to "Sitzend",

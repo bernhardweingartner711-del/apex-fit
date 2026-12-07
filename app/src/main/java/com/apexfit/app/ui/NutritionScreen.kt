@@ -1,6 +1,8 @@
 package com.apexfit.app.ui
 
+import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -133,52 +135,65 @@ private fun MealDetailSubScreen(
         )
     }
 
-    // Automatisches KI-Foto-Ergebnis (kein manuelles Tippen nötig, klar als "Mit AI erkannt" markiert)
+    // Automatisches KI-Foto-Ergebnis (prüft zuerst, ob wirklich Essen auf dem Foto ist)
     photoEstimate?.let { est ->
-        AlertDialog(
-            onDismissRequest = { vm.clearPhotoEstimate() },
-            containerColor = CardBg,
-            shape = RoundedCornerShape(22.dp),
-            title = {
-                Column {
-                    Text("Mit AI erkannt", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
-                    Text(est.mealName, style = MaterialTheme.typography.titleMedium)
+        if (!est.isFood) {
+            AlertDialog(
+                onDismissRequest = { vm.clearPhotoEstimate() },
+                containerColor = CardBg,
+                shape = RoundedCornerShape(22.dp),
+                title = { Text(est.mealName, style = MaterialTheme.typography.titleMedium, color = AccentAmber) },
+                text = { Text(est.confidenceNote, style = MaterialTheme.typography.bodyMedium, color = OnBgColor) },
+                confirmButton = {
+                    Button(onClick = { vm.clearPhotoEstimate() }) { Text("OK") }
                 }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(est.confidenceNote, style = MaterialTheme.typography.bodySmall, color = AccentBlue)
-                    McSlot(modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Geschätzte Menge: ca. ${est.estimatedGrams.roundToInt()} g", fontWeight = FontWeight.Bold, color = OnBgColor)
-                            Text("${est.calories} kcal", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "Proteine: ${est.protein.roundToInt()} g • Kohlenhydrate: ${est.carbs.roundToInt()} g • Fette: ${est.fat.roundToInt()} g",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MutedText
-                            )
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = { vm.clearPhotoEstimate() },
+                containerColor = CardBg,
+                shape = RoundedCornerShape(22.dp),
+                title = {
+                    Column {
+                        Text("Mit AI erkannt", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
+                        Text(est.mealName, style = MaterialTheme.typography.titleMedium)
+                    }
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(est.confidenceNote, style = MaterialTheme.typography.bodySmall, color = AccentBlue)
+                        McSlot(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Geschätzte Menge: ca. ${est.estimatedGrams.roundToInt()} g", fontWeight = FontWeight.Bold, color = OnBgColor)
+                                Text("${est.calories} kcal", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Proteine: ${est.protein.roundToInt()} g • Kohlenhydrate: ${est.carbs.roundToInt()} g • Fette: ${est.fat.roundToInt()} g",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MutedText
+                                )
+                            }
                         }
                     }
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    vm.logFood(
-                        name = "${est.mealName} (AI)",
-                        grams = est.estimatedGrams,
-                        calories = est.calories,
-                        protein = est.protein,
-                        carbs = est.carbs,
-                        fat = est.fat,
-                        source = "PHOTO_AI",
-                        mealCategory = mealCode,
-                        date = dateStr
-                    )
-                    vm.clearPhotoEstimate()
-                }) { Text("Direkt übernehmen") }
-            },
-            dismissButton = { TextButton(onClick = { vm.clearPhotoEstimate() }) { Text("Abbrechen") } }
-        )
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        vm.logFood(
+                            name = "${est.mealName} (AI)",
+                            grams = est.estimatedGrams,
+                            calories = est.calories,
+                            protein = est.protein,
+                            carbs = est.carbs,
+                            fat = est.fat,
+                            source = "PHOTO_AI",
+                            mealCategory = mealCode,
+                            date = dateStr
+                        )
+                        vm.clearPhotoEstimate()
+                    }) { Text("Direkt übernehmen") }
+                },
+                dismissButton = { TextButton(onClick = { vm.clearPhotoEstimate() }) { Text("Abbrechen") } }
+            )
+        }
     }
 
     // Barcode-Treffer
@@ -431,7 +446,11 @@ private fun NutritionOverviewContent(
         else -> selectedDate.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
     }
 
+    val context = LocalContext.current
     var showAddSuppDialog by remember { mutableStateOf(false) }
+    var editScheduleTarget by remember { mutableStateOf<SupplementItemEntity?>(null) }
+    var showAllSupplements by remember { mutableStateOf(false) }
+    var scheduleVersion by remember { mutableIntStateOf(0) }
 
     // Monster Ultra = 150 mg!
     val caffeinePresets = remember { listOf("Monster Ultra" to 150, "Red Bull" to 80, "Espresso" to 65) }
@@ -452,22 +471,75 @@ private fun NutritionOverviewContent(
     if (showAddSuppDialog) {
         var sName by remember { mutableStateOf("") }
         var sDose by remember { mutableStateOf("") }
+        var sDays by remember { mutableStateOf(setOf(1, 2, 3, 4, 5, 6, 7)) }
+        var sHour by remember { mutableIntStateOf(8) }
+        var sMinute by remember { mutableIntStateOf(0) }
+
         AlertDialog(
             onDismissRequest = { showAddSuppDialog = false },
             containerColor = CardBg,
+            shape = RoundedCornerShape(22.dp),
             title = { Text("Supplement hinzufügen") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = sName, onValueChange = { sName = it }, label = { Text("Name") })
-                    OutlinedTextField(value = sDose, onValueChange = { sDose = it }, label = { Text("Dosis") })
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = sName, onValueChange = { sName = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = sDose, onValueChange = { sDose = it }, label = { Text("Dosis (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    SupplementSchedulePickerFields(
+                        days = sDays,
+                        onDaysChange = { sDays = it },
+                        hour = sHour,
+                        minute = sMinute,
+                        onTimeChange = { h, m -> sHour = h; sMinute = m }
+                    )
                 }
             },
             confirmButton = {
                 Button(onClick = {
-                    if (sName.isNotBlank()) { vm.addSupplement(sName, sDose); showAddSuppDialog = false }
+                    if (sName.isNotBlank()) {
+                        SupplementScheduleStore.saveForNewName(context, sName, SupplementSchedule(sDays, sHour, sMinute))
+                        vm.addSupplement(sName, sDose)
+                        scheduleVersion++
+                        showAddSuppDialog = false
+                    }
                 }) { Text("Speichern") }
             },
             dismissButton = { TextButton(onClick = { showAddSuppDialog = false }) { Text("Abbrechen") } }
+        )
+    }
+
+    editScheduleTarget?.let { supp ->
+        val existing = remember(supp, scheduleVersion) { SupplementScheduleStore.load(context, supp) }
+        var sDays by remember(supp) { mutableStateOf(existing.daysOfWeek) }
+        var sHour by remember(supp) { mutableIntStateOf(existing.hour) }
+        var sMinute by remember(supp) { mutableIntStateOf(existing.minute) }
+
+        AlertDialog(
+            onDismissRequest = { editScheduleTarget = null },
+            containerColor = CardBg,
+            shape = RoundedCornerShape(22.dp),
+            title = {
+                Column {
+                    Text("Einnahmezeit anpassen", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
+                    Text(supp.name, style = MaterialTheme.typography.titleMedium)
+                }
+            },
+            text = {
+                SupplementSchedulePickerFields(
+                    days = sDays,
+                    onDaysChange = { sDays = it },
+                    hour = sHour,
+                    minute = sMinute,
+                    onTimeChange = { h, m -> sHour = h; sMinute = m }
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    SupplementScheduleStore.saveForExisting(context, supp, SupplementSchedule(sDays, sHour, sMinute))
+                    scheduleVersion++
+                    editScheduleTarget = null
+                }) { Text("Speichern") }
+            },
+            dismissButton = { TextButton(onClick = { editScheduleTarget = null }) { Text("Abbrechen") } }
         )
     }
 
@@ -647,27 +719,302 @@ private fun NutritionOverviewContent(
         }
 
         item {
+            val scheduledPairs = remember(supplements, selectedDate, scheduleVersion) {
+                supplements
+                    .map { it to SupplementScheduleStore.load(context, it) }
+                    .sortedBy { it.second.sortKey() }
+            }
+            val dueToday = scheduledPairs.filter { it.second.isDueOn(selectedDate) }
+            val visibleSupps = if (showAllSupplements) scheduledPairs else dueToday
+
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Supplements ($dateLabel)", style = MaterialTheme.typography.titleSmall)
-                        IconButton(onClick = { showAddSuppDialog = true }) { Icon(Icons.Default.Add, contentDescription = null) }
-                    }
-                    supplements.forEach { supp ->
-                        val isChecked = supplementChecks.any { it.supplementId == supp.id }
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Checkbox(checked = isChecked, onCheckedChange = { vm.toggleSupplementCheck(supp.id, isChecked, dateStr) })
-                                Column {
-                                    Text(supp.name, fontWeight = FontWeight.SemiBold)
-                                    if (supp.dosage.isNotBlank()) Text(supp.dosage, style = MaterialTheme.typography.bodySmall, color = MutedText)
+                        Column(Modifier.weight(1f)) {
+                            Text("Supplements ($dateLabel)", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                if (showAllSupplements) "Alle ${scheduledPairs.size} Supplements" else "${dueToday.size} von ${scheduledPairs.size} heute fällig",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedText
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (scheduledPairs.size != dueToday.size || showAllSupplements) {
+                                TextButton(onClick = { showAllSupplements = !showAllSupplements }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                    Text(if (showAllSupplements) "Nur fällige" else "Alle", style = MaterialTheme.typography.labelSmall)
                                 }
                             }
-                            IconButton(onClick = { vm.deleteSupplement(supp) }, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                            IconButton(onClick = { showAddSuppDialog = true }) {
+                                Icon(Icons.Default.Add, contentDescription = "Supplement hinzufügen")
                             }
                         }
                     }
+
+                    if (visibleSupps.isEmpty()) {
+                        McSlot(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                "Für $dateLabel sind keine Supplements geplant.",
+                                modifier = Modifier.padding(12.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedText
+                            )
+                        }
+                    } else {
+                        visibleSupps.forEach { (supp, sched) ->
+                            val isChecked = supplementChecks.any { it.supplementId == supp.id }
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f).clickable { editScheduleTarget = supp }
+                                ) {
+                                    Checkbox(
+                                        checked = isChecked,
+                                        onCheckedChange = { vm.toggleSupplementCheck(supp.id, isChecked, dateStr) }
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(supp.name, fontWeight = FontWeight.SemiBold, color = OnBgColor)
+                                        Text(
+                                            "${sched.timeFormatted()} Uhr • ${sched.daysSummary()}",
+                                            fontFamily = FontFamily.Monospace,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = AccentBlue
+                                        )
+                                        if (supp.dosage.isNotBlank()) {
+                                            Text(supp.dosage, style = MaterialTheme.typography.bodySmall, color = MutedText)
+                                        }
+                                    }
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { editScheduleTarget = supp }, modifier = Modifier.size(30.dp)) {
+                                        Icon(Icons.Default.Schedule, contentDescription = "Zeitplan ändern", tint = AccentGreen, modifier = Modifier.size(17.dp))
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            SupplementScheduleStore.remove(context, supp)
+                                            vm.deleteSupplement(supp)
+                                            scheduleVersion++
+                                        },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(Icons.Default.Close, contentDescription = "Löschen", modifier = Modifier.size(16.dp), tint = MutedText)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+private data class SupplementSchedule(
+    val daysOfWeek: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7), // 1=Mo .. 7=So
+    val hour: Int = 8,
+    val minute: Int = 0
+) {
+    val isDaily: Boolean get() = daysOfWeek.size == 7
+
+    fun timeFormatted(): String = "%02d:%02d".format(hour.coerceIn(0, 23), minute.coerceIn(0, 59))
+
+    fun sortKey(): Int = hour.coerceIn(0, 23) * 60 + minute.coerceIn(0, 59)
+
+    fun isDueOn(date: LocalDate): Boolean = date.dayOfWeek.value in daysOfWeek
+
+    fun daysSummary(): String {
+        if (daysOfWeek.size == 7) return "Täglich"
+        if (daysOfWeek.isEmpty()) return "Kein Tag"
+        val labels = mapOf(1 to "Mo", 2 to "Di", 3 to "Mi", 4 to "Do", 5 to "Fr", 6 to "Sa", 7 to "So")
+        return daysOfWeek.sorted().mapNotNull { labels[it] }.joinToString(", ")
+    }
+}
+
+private object SupplementScheduleStore {
+    private const val PREFS_NAME = "apex_supplement_schedules_v46"
+
+    private fun defaultFor(supp: SupplementItemEntity): SupplementSchedule {
+        val d = "${supp.name} ${supp.dosage}".lowercase()
+        val hour = when {
+            d.contains("abend") || d.contains("schlaf") || d.contains("magnesium") || d.contains("zink") -> 21
+            d.contains("pre-workout") || d.contains("training") -> 17
+            d.contains("mittag") -> 12
+            else -> 8
+        }
+        return SupplementSchedule(daysOfWeek = setOf(1, 2, 3, 4, 5, 6, 7), hour = hour, minute = 0)
+    }
+
+    private fun encode(schedule: SupplementSchedule): String {
+        val days = schedule.daysOfWeek.sorted().joinToString(",")
+        return "$days|${schedule.hour.coerceIn(0, 23)}|${schedule.minute.coerceIn(0, 59)}"
+    }
+
+    private fun decode(raw: String): SupplementSchedule? {
+        val parts = raw.split("|")
+        if (parts.size != 3) return null
+        val days = parts[0].split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..7 }.toSet()
+        val h = parts[1].toIntOrNull()?.coerceIn(0, 23) ?: return null
+        val m = parts[2].toIntOrNull()?.coerceIn(0, 59) ?: return null
+        return SupplementSchedule(daysOfWeek = if (days.isEmpty()) setOf(1, 2, 3, 4, 5, 6, 7) else days, hour = h, minute = m)
+    }
+
+    fun load(context: Context, supp: SupplementItemEntity): SupplementSchedule {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val byId = prefs.getString("id_${supp.id}", null)
+        if (byId != null) decode(byId)?.let { return it }
+        val byName = prefs.getString("name_${supp.name.trim().lowercase()}", null)
+        if (byName != null) {
+            decode(byName)?.let { parsed ->
+                prefs.edit().putString("id_${supp.id}", byName).apply()
+                return parsed
+            }
+        }
+        return defaultFor(supp)
+    }
+
+    fun saveForExisting(context: Context, supp: SupplementItemEntity, schedule: SupplementSchedule) {
+        val encoded = encode(schedule)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("id_${supp.id}", encoded)
+            .putString("name_${supp.name.trim().lowercase()}", encoded)
+            .apply()
+    }
+
+    fun saveForNewName(context: Context, name: String, schedule: SupplementSchedule) {
+        val encoded = encode(schedule)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("name_${name.trim().lowercase()}", encoded)
+            .apply()
+    }
+
+    fun remove(context: Context, supp: SupplementItemEntity) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove("id_${supp.id}")
+            .remove("name_${supp.name.trim().lowercase()}")
+            .apply()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SupplementSchedulePickerFields(
+    days: Set<Int>,
+    onDaysChange: (Set<Int>) -> Unit,
+    hour: Int,
+    minute: Int,
+    onTimeChange: (Int, Int) -> Unit
+) {
+    val allDays = setOf(1, 2, 3, 4, 5, 6, 7)
+    val dayItems = listOf(1 to "Mo", 2 to "Di", 3 to "Mi", 4 to "Do", 5 to "Fr", 6 to "Sa", 7 to "So")
+    var showClockDialog by remember { mutableStateOf(false) }
+
+    if (showClockDialog) {
+        val timePickerState = rememberTimePickerState(
+            initialHour = hour.coerceIn(0, 23),
+            initialMinute = minute.coerceIn(0, 59),
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { showClockDialog = false },
+            containerColor = CardBg,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    "Uhrzeit wählen",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = OnBgColor
+                )
+            },
+            text = {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TimePicker(state = timePickerState)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onTimeChange(timePickerState.hour, timePickerState.minute)
+                    showClockDialog = false
+                }) { Text("Übernehmen") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClockDialog = false }) { Text("Abbrechen") }
+            }
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("EINNAHME-TAGE", style = MaterialTheme.typography.labelSmall, color = MutedText)
+        FilterChip(
+            selected = days.size == 7,
+            onClick = { onDaysChange(allDays) },
+            label = { Text("Täglich (Mo – So)") }
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(dayItems) { (dayNum, label) ->
+                val selected = dayNum in days
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        val next = if (selected) days - dayNum else days + dayNum
+                        if (next.isNotEmpty()) onDaysChange(next)
+                    },
+                    label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                )
+            }
+        }
+
+        Text("UHRZEIT", style = MaterialTheme.typography.labelSmall, color = MutedText)
+        McSlot(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showClockDialog = true }
+        ) {
+            Row(
+                Modifier
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Schedule,
+                        contentDescription = null,
+                        tint = AccentGreen,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        "%02d:%02d Uhr".format(hour.coerceIn(0, 23), minute.coerceIn(0, 59)),
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = OnBgColor
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text("Ändern", style = MaterialTheme.typography.labelSmall, color = AccentBlue)
+                    Icon(
+                        Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = AccentBlue,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
         }

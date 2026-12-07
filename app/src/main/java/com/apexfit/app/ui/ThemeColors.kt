@@ -451,11 +451,12 @@ fun ExerciseVisualCanvas(
     exerciseName: String = ""
 ) {
     val context = LocalContext.current
-    var photoPair by remember(exerciseName, muscleGroup, visualType) { mutableStateOf<ExercisePhotoPair?>(null) }
-    var isLoading by remember(exerciseName, muscleGroup, visualType) { mutableStateOf(true) }
-    var showEndFrame by remember(exerciseName, muscleGroup, visualType) { mutableStateOf(false) }
+    val overrideRev by ExerciseMediaRepository.overrideRevision.collectAsState()
+    var photoPair by remember(exerciseName, muscleGroup, visualType, overrideRev) { mutableStateOf<ExercisePhotoPair?>(null) }
+    var isLoading by remember(exerciseName, muscleGroup, visualType, overrideRev) { mutableStateOf(true) }
+    var showEndFrame by remember(exerciseName, muscleGroup, visualType, overrideRev) { mutableStateOf(false) }
 
-    LaunchedEffect(exerciseName, muscleGroup, visualType) {
+    LaunchedEffect(exerciseName, muscleGroup, visualType, overrideRev) {
         isLoading = true
         photoPair = ExerciseMediaRepository.loadExercisePhotos(
             context = context,
@@ -470,7 +471,7 @@ fun ExerciseVisualCanvas(
         val pair = photoPair ?: return@LaunchedEffect
         if (pair.endBitmap != null) {
             while (true) {
-                delay(1350L)
+                delay(1450L)
                 showEndFrame = !showEndFrame
             }
         }
@@ -491,7 +492,7 @@ fun ExerciseVisualCanvas(
         if (pair != null) {
             Crossfade(
                 targetState = showEndFrame && pair.endBitmap != null,
-                animationSpec = tween(durationMillis = 450),
+                animationSpec = tween(durationMillis = 420),
                 label = "exercise_photo_crossfade"
             ) { isEnd ->
                 val bmp = if (isEnd && pair.endBitmap != null) pair.endBitmap else pair.startBitmap
@@ -503,7 +504,6 @@ fun ExerciseVisualCanvas(
                 )
             }
 
-            // Dezenter Muskel-Badge oben links
             Surface(
                 shape = RoundedCornerShape(8.dp),
                 color = Color.Black.copy(alpha = 0.62f),
@@ -517,7 +517,22 @@ fun ExerciseVisualCanvas(
                 )
             }
 
-            // Start / Ende Anzeige unten rechts (nur im großen Technik-Dialog)
+            if (!compact) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color.Black.copy(alpha = 0.65f),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
+                ) {
+                    Text(
+                        text = pair.matchedEnglishName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
             if (!compact && pair.endBitmap != null) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
@@ -525,9 +540,9 @@ fun ExerciseVisualCanvas(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
                 ) {
                     Text(
-                        text = if (showEndFrame) "Endposition" else "Startposition",
+                        text = if (showEndFrame) "Ende" else "Start",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
+                        color = AccentGreen,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
