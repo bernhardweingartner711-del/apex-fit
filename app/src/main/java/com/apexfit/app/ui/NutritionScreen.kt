@@ -149,6 +149,7 @@ private fun MealDetailSubScreen(
     recipes: List<RecipeEntity>,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val scannedProduct by vm.scannedProduct.collectAsState()
     val onlineSearchResults by vm.onlineSearchResults.collectAsState()
     val photoEstimate by vm.photoEstimate.collectAsState()
