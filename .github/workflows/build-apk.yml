@@ -15,6 +15,17 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Fetch pinned exercise photos
+        uses: actions/checkout@v4
+        with:
+          repository: yuhonas/free-exercise-db
+          ref: c8b21064cd8f2f36263125e21edb98eab00286b6
+          path: .photo-source
+          persist-credentials: false
+
+      - name: Package reviewed photos for offline use
+        run: node scripts/pack-photos.mjs .photo-source
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -43,6 +54,11 @@ jobs:
         run: |
           gradle testDebugUnitTest assembleDebug -PAPEX_BUILD_ID="${{ github.run_number }}" --stacktrace
           grep '<testsuite ' app/build/test-results/testDebugUnitTest/TEST-com.apexfit.app.TrainingTest.xml
+          grep '<testsuite ' app/build/test-results/testDebugUnitTest/TEST-com.apexfit.app.ExercisePhotosTest.xml
+          expected=$(find app/src/main/assets/exercises -name '*.jpg' | wc -l)
+          packaged=$(unzip -Z1 app/build/outputs/apk/debug/app-debug.apk | grep -c '^assets/exercises/.*\.jpg$')
+          echo "Bundled $packaged / $expected photos"
+          test "$packaged" -eq "$expected" && test "$packaged" -gt 0
 
       - name: Prepare & Verify APK Signature
         run: |

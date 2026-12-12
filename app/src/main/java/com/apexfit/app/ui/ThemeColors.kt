@@ -1,11 +1,8 @@
 package com.apexfit.app.ui
 
 import android.content.Context
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,10 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -36,9 +30,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.apexfit.app.network.ExerciseMediaRepository
-import com.apexfit.app.network.ExercisePhotoPair
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 data class ApexPalette(
@@ -633,145 +624,6 @@ fun ApexLineChart(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(labels.firstOrNull() ?: "", style = MaterialTheme.typography.labelSmall, color = MutedText)
             Text(labels.lastOrNull() ?: "", style = MaterialTheme.typography.labelSmall, color = MutedText)
-        }
-    }
-}
-
-/**
- * Strikte 1:1-Visualisierung:
- * Zeigt NUR dann ein Foto, wenn es einen echten, verifizierten 1:1-Treffer gibt.
- * Existiert kein passendes Foto (pair == null), wird in compact-Ansicht GAR NICHTS gerendert!
- */
-@Composable
-fun ExerciseVisualCanvas(
-    visualType: String,
-    muscleGroup: String,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false,
-    exerciseName: String = "",
-    onHasExactPhoto: ((Boolean, String) -> Unit)? = null
-) {
-    val context = LocalContext.current
-    val overrideRev by ExerciseMediaRepository.overrideRevision.collectAsState()
-    var photoPair by remember(exerciseName, muscleGroup, overrideRev) { mutableStateOf<ExercisePhotoPair?>(null) }
-    var isLoading by remember(exerciseName, muscleGroup, overrideRev) { mutableStateOf(true) }
-    var showEndFrame by remember(exerciseName, muscleGroup, overrideRev) { mutableStateOf(false) }
-
-    LaunchedEffect(exerciseName, muscleGroup, overrideRev) {
-        isLoading = true
-        val loaded = ExerciseMediaRepository.loadExercisePhotos(
-            context = context,
-            exerciseName = exerciseName,
-            muscleGroup = muscleGroup,
-            visualType = visualType
-        )
-        photoPair = loaded
-        onHasExactPhoto?.invoke(loaded != null, loaded?.matchedEnglishName.orEmpty())
-        isLoading = false
-    }
-
-    LaunchedEffect(photoPair) {
-        val pair = photoPair ?: return@LaunchedEffect
-        if (pair.endBitmap != null) {
-            while (true) {
-                delay(1450L)
-                showEndFrame = !showEndFrame
-            }
-        }
-    }
-
-    val pair = photoPair
-    if (compact && pair == null) return
-
-    if (pair == null && !isLoading) {
-        McSlot(modifier = modifier.fillMaxWidth()) {
-            Text(
-                text = "Kein verifiziertes Übungsbild hinterlegt – über „Foto manuell zuordnen“ optional wählbar.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MutedText,
-                modifier = Modifier.padding(12.dp)
-            )
-        }
-        return
-    }
-
-    val boxHeight = if (compact) 82.dp else 210.dp
-    val shape = RoundedCornerShape(14.dp)
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(boxHeight)
-            .clip(shape)
-            .background(if (pair != null) Color(0xFFF2F2F5) else SurfaceAlt),
-        contentAlignment = Alignment.Center
-    ) {
-        if (pair != null) {
-            Crossfade(
-                targetState = showEndFrame && pair.endBitmap != null,
-                animationSpec = tween(durationMillis = 420),
-                label = "exercise_photo_crossfade"
-            ) { isEnd ->
-                val bmp = if (isEnd && pair.endBitmap != null) pair.endBitmap else pair.startBitmap
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = exerciseName.ifBlank { muscleGroup },
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(if (compact) 3.dp else 6.dp)
-                )
-            }
-
-            if (!compact) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color.Black.copy(alpha = 0.72f),
-                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
-                ) {
-                    Text(
-                        text = muscleGroup,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AccentGreen,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color.Black.copy(alpha = 0.72f),
-                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
-                ) {
-                    Text(
-                        text = pair.matchedEnglishName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-
-                if (pair.endBitmap != null) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color.Black.copy(alpha = 0.72f),
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
-                    ) {
-                        Text(
-                            text = if (showEndFrame) "Ende" else "Start",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AccentGreen,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-            }
-        } else {
-            CircularProgressIndicator(
-                modifier = Modifier.size(24.dp),
-                strokeWidth = 2.dp,
-                color = AccentGreen
-            )
         }
     }
 }

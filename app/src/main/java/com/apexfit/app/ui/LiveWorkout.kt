@@ -150,7 +150,11 @@ fun LiveWorkout(vm:ApexViewModel, session:Session, all:List<WorkoutSetEntity>, c
                 OutlinedTextField(query,{query=it},label={Text("Übung suchen")},singleLine=true)
                 LazyColumn(Modifier.heightIn(max=320.dp)) {
                     items(catalog.filter { if(query.isBlank()) it.muscleGroup==ex.muscleGroup else matchesExerciseSearch(it,query) },key={it.id}) { item ->
-                        Text(item.name,Modifier.fillMaxWidth().clickable {store.swap(session,ex,item);switch=false}.padding(vertical=14.dp))
+                        Row(Modifier.fillMaxWidth().clickable { store.swap(session,ex,item); switch=false }.padding(vertical=8.dp),
+                            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                            ExerciseThumbnail(item.name, Modifier.width(72.dp))
+                            Text(item.name,Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -187,7 +191,12 @@ fun LiveWorkout(vm:ApexViewModel, session:Session, all:List<WorkoutSetEntity>, c
                 if(current.isEmpty()) IconButton(onClick={switch=true}){Icon(Icons.Default.SwapHoriz,"Nur heute tauschen")}
                 IconButton(onClick={info(ex)}){Icon(Icons.Default.Info,"Ausführung & Verlauf")}
             }
-            Text(ex.exerciseName,fontSize=26.sp,lineHeight=30.sp,letterSpacing=(-.6).sp,fontWeight=FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Ausführung ansehen") { info(ex) },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ExerciseThumbnail(ex.exerciseName, Modifier.width(90.dp))
+                Text(ex.exerciseName, Modifier.weight(1f), fontSize = 23.sp, lineHeight = 27.sp,
+                    letterSpacing = (-.5).sp, fontWeight = FontWeight.Bold)
+            }
             if(paired!=null) Text("Supersatz mit ${paired.exerciseName}",color=AccentBlue)
             if(ex.setupNote.isNotBlank()) Text(ex.setupNote,color=MutedText,style=MaterialTheme.typography.bodyMedium)
             McCard {

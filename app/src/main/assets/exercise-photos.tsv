@@ -1,0 +1,121 @@
+# c8b21064cd8f2f36263125e21edb98eab00286b6
+# id	start	thumbnail	first caption	second caption	exact aliases
+Incline_Dumbbell_Press	0	0	Hanteln neben der oberen Brust	Hanteln über der Brust	Schrägbankdrücken Kurzhantel|Schrägbankdrücken (Kurzhantel)|KH Schrägbankdrücken|Schrägbankdrücken KH|Schrägbankdrücken mit Kurzhanteln
+Barbell_Incline_Bench_Press_-_Medium_Grip	0	1	Stange über der Brust	Stange an der oberen Brust	Schrägbankdrücken Langhantel|Schrägbankdrücken LH
+Smith_Machine_Incline_Bench_Press	0	1	Stange oben in der Führung	Stange vor der oberen Brust	Schrägbankdrücken Multipresse
+Leverage_Incline_Chest_Press	0	0	Griffe auf Brusthöhe	Arme schräg nach vorn gestreckt	Incline Chest Press Maschine|Incline Hammer Strength Press
+Low_Cable_Crossover	0	1	Griffe seitlich unten	Hände vor der oberen Brust	Low-to-High Cable Flys
+Incline_Dumbbell_Flyes	0	1	Hanteln über der Brust	Arme seitlich geöffnet	Schrägbank-Fly Kurzhantel
+Incline_Cable_Chest_Press	0	1	Griffe neben der Brust	Arme nach oben gestreckt	Schrägbankdrücken Kabelzug
+Barbell_Bench_Press_-_Medium_Grip	0	1	Stange über der Brust	Stange an der Brust	Flachbankdrücken Langhantel|Flachbankdrücken (Langhantel)|Bankdrücken|Bankdrücken Langhantel|Langhantel Bankdrücken|Bankdrücken LH
+Dumbbell_Bench_Press	0	1	Hanteln neben der Brust	Hanteln über der Brust	Flachbankdrücken Kurzhantel|Bankdrücken Kurzhantel|KH Bankdrücken|Bankdrücken KH
+Machine_Bench_Press	0	0	Griffe neben der Brust	Arme nach vorn gestreckt	Brustpresse Maschine|Brustpresse (Maschine)|Brustpresse|Brustpresse sitzend
+Butterfly	1	1	Unterarme außen an den Polstern	Polster vor der Brust zusammen	Butterfly / Pec Deck|Butterfly (Maschine)|Pec Deck|Butterfly
+Dumbbell_Flyes	0	1	Hanteln über der Brust	Arme seitlich geöffnet	Flachbank-Fly Kurzhantel|Kurzhantel Flys
+Dips_-_Chest_Version	0	1	Oberkörper leicht nach vorn geneigt	Brust zwischen den Griffen	Brust-Dips vorgebeugt|Brust Dips
+Cable_Crossover	0	0	Arme seitlich geöffnet, Rollen oben	Griffe vor dem Körper unten	High-to-Low Cable Flys
+Leverage_Chest_Press	0	1	Griffe auf Brusthöhe	Griffe nach vorn gedrückt	Flat Machine Press (Plate Loaded)
+Pushups	0	1	Arme gestreckt	Brust knapp über dem Boden	Liegestütze|Liegestütz|Push ups
+Pullups	0	1	Hängend im Obergriff	Kinn an der Stange	Klimmzüge (Pull-ups)|Klimmzüge|Klimmzug|Klimmzüge Obergriff|Pull ups
+Chin-Up	0	1	Hängend im Untergriff	Kinn über der Stange	Klimmzüge Untergriff|Chin ups
+Close-Grip_Front_Lat_Pulldown	0	1	Hände eng an der langen Stange	Stange vor der oberen Brust	Latzug Enger Griff Kabelzug|Latzug (Enger Griff, Kabelzug)|Enger Latzug|Latzug eng|Latzug enger Griff
+V-Bar_Pulldown	1	0	V-Griff über dem Kopf	Griff an der Brust	Latzug V Griff|Latzug Parallelgriff eng|Latzug neutral eng
+Wide-Grip_Lat_Pulldown	0	0	Breiter Obergriff, Arme lang	Stange vor der Brust	Latzug Breiter Griff Kabelzug|Breiter Latzug (Kabelzug)|Latzug breit|Breiter Latzug|Latzug breiter Griff|Latzug breit Kabelzug
+One_Arm_Lat_Pulldown	0	1	Arm senkrecht über der Schulter	Ellbogen neben dem Oberkörper	Einarmiger Latzug Kabelzug|Einarmiger Latzug
+Straight-Arm_Pulldown	0	0	Stange vor den Schultern	Stange an den Oberschenkeln	Überzüge Kabelzug (Pullovers)|Kabel-Pullover / Überzüge (Kabelzug)|Kabel Pullover|Pullover Kabelzug|Überzüge am Kabel|Überzüge am Kabelzug
+Straight-Arm_Dumbbell_Pullover	0	1	Hantel über der Brust	Hantel hinter dem Kopf	Überzüge Kurzhantel (Pullover)|Kurzhantel Pullover
+Seated_One-arm_Cable_Pulley_Rows	0	1	Arm nach vorn gestreckt	Griff seitlich an der Hüfte	Einarmiges Rudern Kabelzug (Lat)|Einarmiges Kabelrudern
+Rope_Straight-Arm_Pulldown	0	0	Seil vor den Schultern	Seilenden neben den Hüften	Straight-Arm Rope Pulldown|Kabel Pullover Seil|Überzüge Kabelzug Seil
+Seated_Cable_Rows	0	1	Füße abgestützt, Arme nach vorn	Enger Griff am unteren Bauch	Sitzendes Rudern V-Griff Kabelzug|Sitzendes Rudern (Enger Griff, Kabelzug)|Enges Kabelrudern (Tief zur Hüfte)|Enges Kabelrudern|Kabelrudern eng|Rudern Kabelzug eng|Sitzendes Kabelrudern
+Lying_T-Bar_Row	0	1	Brust am Polster, weiter Obergriff	Ellbogen seitlich hinter dem Rücken	Chest-Supported T-Bar Row|Brustgestütztes Rudern (Breit, Maschine)|T Bar Rudern brustgestützt
+Leverage_Iso_Row	0	1	Brust am Polster, Arme lang	Griffe seitlich am Körper	Brustgestütztes Rudern (Maschine)|Rudermaschine brustgestützt
+Bent_Over_Barbell_Row	0	1	Oberkörper vorgebeugt, Arme lang	Stange am Bauch	Langhantelrudern vorgebeugt|Langhantelrudern|Rudern Langhantel
+One-Arm_Dumbbell_Row	0	1	Hand und Knie auf der Bank	Hantel neben der Hüfte	Einarmiges Kurzhantelrudern|KH Rudern|Kurzhantelrudern einarmig|Einarmiges KH Rudern
+Leverage_High_Row	0	1	Griffe schräg über dem Kopf	Ellbogen an den Seiten	High Row Maschine
+Dumbbell_Incline_Row	0	1	Brust auf der Schrägbank	Hanteln seitlich am Rumpf	Schrägbank-Kurzhantelrudern
+T-Bar_Row_with_Handle	0	1	Stange zwischen den Beinen	Griff am Bauch	T-Bar Rudern frei
+Dumbbell_Shrug	0	1	Hanteln seitlich am Körper	Schultern angehoben	Shrugs Kurzhantel / Langhantel|Shrugs Kurzhantel
+Reverse_Machine_Flyes	0	1	Brust am Polster, Hände vorn	Arme auf Schulterhöhe geöffnet	Reverse Butterfly Maschine|Reverse Butterfly (Maschine)|Reverse Butterfly|Reverse Pec Deck|Reverse Flys Maschine|Butterfly Reverse
+Face_Pull	1	0	Arme zum Kabelzug gestreckt	Seilenden neben dem Gesicht	Face Pulls Kabelzug|Face Pulls (Kabelzug)|Face Pulls|Face Pull|Facepulls
+Cable_Rear_Delt_Fly	0	1	Hände vor dem Körper überkreuzt	Arme nach hinten geöffnet	Rear Delt Cable Pulls|Reverse Flys Kabelzug beidarmig
+Reverse_Flyes	0	1	Brust auf der Bank, Hanteln unten	Arme seitlich geöffnet	Schrägbank-Reverse-Fly Kurzhantel|Reverse Flys Schrägbank Kurzhantel
+Lying_Rear_Delt_Raise	1	0	Bauch auf der flachen Bank	Hanteln auf Schulterhöhe	Lying Rear Delt Raises
+Cable_Rope_Rear-Delt_Rows	0	1	Arme nach vorn gestreckt	Seil zur Brust, Ellbogen außen	High-Cable Rear Delt Row
+Band_Pull_Apart	0	1	Band vor der Brust	Band gespannt, Arme weit geöffnet	Band / Cable Pull-Aparts|Band Pull Aparts
+Standing_Low-Pulley_Deltoid_Raise	0	1	Griff vor dem Körper, Rolle unten	Arm seitlich auf Schulterhöhe	Einarmiges Seitheben Kabelzug|Seitheben (Kabelzug)|Seitheben Kabel|Seitheben am Kabelzug|Kabel Seitheben einarmig|Seitheben einarmig am Kabel
+Seated_Side_Lateral_Raise	0	1	Sitzend, Hanteln neben den Beinen	Arme seitlich auf Schulterhöhe	Seitheben sitzend Kurzhantel|Seitheben sitzend KH
+Side_Lateral_Raise	0	1	Hanteln neben den Oberschenkeln	Arme seitlich auf Schulterhöhe	Seitheben stehend Kurzhantel|Seitheben (Kurzhantel)|KH Seitheben|Seitheben KH|Seitheben mit Kurzhanteln
+Dumbbell_Shoulder_Press	0	0	Sitzend, Hanteln auf Schulterhöhe	Hanteln über dem Kopf	Schulterdrücken sitzend Kurzhantel|Schulterdrücken (Kurzhantel)|Schulterdrücken KH|KH Schulterdrücken
+Standing_Military_Press	0	1	Stange vor der oberen Brust	Stange über dem Kopf	Overhead Press Langhantel|OHP Langhantel|Military Press
+Machine_Shoulder_Military_Press	0	0	Griffe auf Schulterhöhe	Griffe über dem Kopf	Schulterpresse Maschine|Schulterdrücken Maschine
+Smith_Machine_Overhead_Shoulder_Press	0	1	Stange vor dem Kinn	Arme über dem Kopf gestreckt	Schulterdrücken Multipresse
+Arnold_Dumbbell_Press	0	0	Handflächen zum Gesicht	Handflächen nach vorn, Arme oben	Arnold Press Kurzhantel|Arnold Press
+Front_Cable_Raise	0	1	Kabelgriff am Oberschenkel	Arm vor der Schulter	Frontheben Kabelzug
+Front_Dumbbell_Raise	0	1	Hanteln vor den Oberschenkeln	Ein Arm vor der Schulter	Frontheben Kurzhantel
+Standing_Dumbbell_Press	0	1	Stehend, Hanteln neben dem Kopf	Hanteln über dem Kopf	Stehendes Kurzhantel-Drücken
+Leverage_Shoulder_Press	0	0	Griffe seitlich am Kopf	Arme nach oben gestreckt	Seated Shoulder Press (Plate)
+Barbell_Shoulder_Press	1	1	Sitzend, Stange auf Schulterhöhe	Stange über dem Kopf	Schulterdrücken Langhantel sitzend
+Split_Squat_with_Dumbbells	0	1	Hinterer Fuß auf der Bank	Vorderes Bein gebeugt	Bulgarian Split Squat Kurzhantel|Bulgarian Split Squats (Kurzhantel)|Bulgarian Split Squats|Bulgarian Split Squat|Bulgarian Split Squat KH|Bulgarische Kniebeugen Kurzhanteln
+Leg_Press	0	1	Beide Füße auf der schrägen Platte	Schlitten unten, Beine gebeugt	Beinpresse|Beinpresse 45 Grad|45 Grad Beinpresse|Leg Press Maschine
+Wide_Stance_Barbell_Squat	0	1	Weiter Stand, Stange auf dem Rücken	Hüfte zwischen den Knien	Sumo-Kniebeuge Langhantel|Sumo Kniebeugen Langhantel
+Hack_Squat	0	1	Schultern unter den Polstern	Knie gebeugt, Rücken am Polster	Hack Squat Maschine|Hackenschmidt Kniebeuge Maschine
+Leg_Extensions	0	1	Polster am unteren Schienbein	Unterschenkel nach vorn gestreckt	Beinstrecker Maschine (Leg Extension)|Beinstrecker (Maschine)|Beinstrecker|Beinstrecken Maschine|Beinstrecken|Leg Extension
+Barbell_Squat	0	1	Stange auf dem oberen Rücken	Knie gebeugt, Hüfte abgesenkt	Kniebeuge Langhantel (High Bar)|Kniebeugen (Langhantel)|Kniebeuge Langhantel|Langhantel Kniebeugen|Kniebeugen LH|Kniebeuge LH
+Bodyweight_Walking_Lunge	0	0	Ausfallschritt mit dem ersten Bein	Nächster Schritt mit dem anderen Bein	Ausfallschritte (Walking Lunges)|Gehende Ausfallschritte
+Romanian_Deadlift	1	0	Aufrecht, Stange vor den Beinen	Hüfte hinten, Stange am Schienbein	Rumänisches Kreuzheben Langhantel (RDL)|Rumänisches Kreuzheben (Langhantel)|Langhantel RDL|RDL Langhantel|RDL LH|Rumänisches Kreuzheben|RDL
+Seated_Leg_Curl	0	1	Sitzend, Beine auf dem Polster	Polster unter dem Sitz	Beinbeugen sitzend Maschine|Beinbeugen (Sitzend, Maschine)|Sitzender Beinbeuger|Beinbeuger sitzend|Beinbeugen sitzend|Beinbeuger sitzend Maschine|Leg Curl sitzend
+Lying_Leg_Curls	0	1	Bauchlage, Beine gestreckt	Fersen Richtung Gesäß	Beinbeugen liegend Maschine|Beinbeugen (Liegend, Maschine)|Liegender Beinbeuger|Beinbeuger liegend|Beinbeuger liegend Maschine|Beinbeugen liegend|Leg Curl liegend
+Good_Morning	0	1	Stange auf dem oberen Rücken	Hüfte hinten, Oberkörper vorgebeugt	Good Mornings Langhantel
+Stiff-Legged_Barbell_Deadlift	1	0	Stange an den Oberschenkeln	Beine fast gestreckt, Stange unten	Kreuzheben mit gestreckten Beinen
+Floor_Glute-Ham_Raise	0	1	Kniend, Füße fixiert	Körper nach vorn geneigt	Nordic Hamstring Curl|Nordic Curl
+Barbell_Deadlift	0	0	Stange am Boden	Oberkörper aufrecht	Kreuzheben Langhantel|Klassisches Kreuzheben|Kreuzheben
+Hyperextensions_Back_Extensions	0	1	Oberkörper in Linie mit den Beinen	Oberkörper vorn abgesenkt	Hyperextensions|Rückenstrecker 45 Grad|Hyperextension
+Barbell_Hip_Thrust	0	1	Schultern an der Bank, Hüfte unten	Hüfte mit der Stange angehoben	Hip Thrust Langhantel|Hip Thrust (Langhantel)|Hip Thrust LH|Langhantel Hip Thrust
+One-Legged_Cable_Kickback	0	1	Stand am Kabel, Schlaufe am Fuß	Bein nach hinten gestreckt	Glute Kickbacks Kabelzug|Glute Kickbacks am Kabel|Kabel Kickbacks Glutes
+Dumbbell_Step_Ups	0	0	Ein Fuß auf der Stufe	Beide Füße auf der Stufe	Step Ups Kurzhantel
+Reverse_Hyperextension	1	0	Beine unter der Hüfte	Beine nach hinten angehoben	Reverse Hyperextension
+Butt_Lift_Bridge	0	1	Rückenlage, Füße aufgestellt	Hüfte angehoben	Glute Bridge|Beckenheben
+Thigh_Adductor	0	1	Beine geöffnet, Polster innen	Beine zusammengeführt	Hüftadduktion Maschine|Adduktorenmaschine|Adduktoren Maschine
+Cable_Hip_Adduction	0	1	Bein seitlich am Kabelzug	Fuß vor dem Standbein	Kabel-Adduktion stehend|Einbeinige Adduktion Kabelzug
+Plie_Dumbbell_Squat	0	1	Breiter Stand, Hantel mittig	Hantel zwischen den Beinen	Sumo-Squat Kurzhantel (Adduktoren)
+Thigh_Abductor	0	1	Beine zusammen, Polster außen	Beine geöffnet	Hüftabduktion Maschine|Abduktorenmaschine|Abduktoren Maschine
+Monster_Walk	1	0	Band um die Beine, Füße nah	Seitlicher Schritt gegen das Band	Monster Walk (Seitwärts)
+Standing_Dumbbell_Calf_Raise	0	1	Hanteln seitlich, Fersen unten	Fersen angehoben	Wadenheben stehend Kurzhantel|Wadenheben stehend KH
+Standing_Calf_Raises	0	1	Schultern unter dem Polster	Fersen angehoben	Wadenheben stehend Maschine|Wadenheben (Stehend)|Wadenheben stehend|Stehendes Wadenheben
+Seated_Calf_Raise	0	1	Sitzend, Polster auf den Knien	Fersen angehoben	Wadenheben sitzend Maschine|Wadenheben (Sitzend)|Wadenheben sitzend|Sitzendes Wadenheben
+Calf_Press_On_The_Leg_Press_Machine	0	1	Fußballen an der unteren Kante	Platte mit den Fußballen weggedrückt	Wadenheben in der Beinpresse|Wadenheben Beinpresse|Wadenheben an der Beinpresse|Wadenheben auf der Beinpresse|Calf Press Leg Press
+Smith_Machine_Calf_Raise	0	1	Stange auf dem Rücken, Fersen unten	Fersen angehoben	Wadenheben Multipresse
+Donkey_Calf_Raises	0	1	Oberkörper abgestützt, Polster an der Hüfte	Fersen angehoben	Donkey Calf Raise
+Hammer_Curls	0	1	Handflächen zeigen zueinander	Hantel mit neutralem Griff oben	Hammer Curls Kurzhantel|Hammer Curls (Kurzhantel)|Hammer Curls|Hammercurls|Hammer Curl KH|Hammer Curls KH
+Machine_Preacher_Curls	0	1	Oberarme auf dem Polster	Griffe vor den Schultern	Preacher Curls Maschine|Scott Curls Maschine
+EZ-Bar_Curl	0	1	SZ-Stange vor den Oberschenkeln	Stange vor der Brust	SZ-Langhantelcurls|SZ Curls|SZ Stange Curls
+Standing_One-Arm_Cable_Curl	0	1	Einzelgriff am unteren Kabel	Griff an der Schulter	Einarmige Kabelcurls|Kabelcurl einarmig
+Concentration_Curls	0	1	Oberarm am inneren Oberschenkel	Hantel vor der Schulter	Konzentrationscurls Kurzhantel
+One_Arm_Dumbbell_Preacher_Curl	0	1	Oberarm am Polster, Hantel unten	Unterarm gebeugt	Scott-Curls Kurzhantel
+Cross_Body_Hammer_Curl	0	1	Hanteln seitlich im neutralen Griff	Hantel zur gegenüberliegenden Schulter	Cross-Body Hammer Curls
+Incline_Dumbbell_Curl	0	1	Rücken an der Schrägbank, Arme hängen	Hanteln vor den Schultern	Bizeps Curls (Schrägbank, Kurzhantel)|Schrägbankcurls Kurzhantel|Schrägbank Curls KH|Incline Dumbbell Curls
+Preacher_Curl	0	1	Oberarme am Polster, SZ-Stange unten	Stange vor den Schultern	Preacher Curls (SZ-Stange)|Scott Curls SZ
+Cable_Hammer_Curls_-_Rope_Attachment	0	1	Seil am unteren Kabelzug	Seilenden vor den Schultern	Hammer Curls Seil Kabelzug|Seilcurls
+Barbell_Curl	0	1	Langhantel vor den Beinen	Stange vor der Brust	Langhantelcurls|Bizepscurls Langhantel
+Dumbbell_Bicep_Curl	0	1	Hanteln seitlich am Körper	Handflächen zu den Schultern	Bizepscurls Kurzhantel|Kurzhantel Curls|KH Curls
+Triceps_Pushdown	0	1	Stange vor der Brust	Stange vor den Oberschenkeln	Trizepsdrücken Kabel (Pushdowns)|Trizepsdrücken Kabelzug|Trizepsdrücken Stange|Trizeps Pushdown Stange
+Cable_Rope_Overhead_Triceps_Extension	0	0	Seil hinter dem Kopf	Arme über dem Kopf gestreckt	Overhead Trizeps Extensions Kabel|Overhead Trizeps-Extension (Kabelzug)|Trizeps über Kopf Kabelzug|Overhead Trizeps Seil
+Lying_Dumbbell_Tricep_Extension	0	0	Rücken auf der Bank, Hanteln neben dem Kopf	Hanteln über den Schultern	Trizepsdrücken Kurzhantel|Trizepsdrücken liegend KH
+Machine_Triceps_Extension	0	1	Oberarme am Polster, Ellbogen gebeugt	Arme nach vorn gestreckt	Trizepsdrücken Maschine
+Dips_-_Triceps_Version	1	0	Aufrechter Stütz am Barren	Ellbogen gebeugt, Körper abgesenkt	Trizeps-Dips
+EZ-Bar_Skullcrusher	0	1	SZ-Stange über den Schultern	Stange über der Stirn	French Press / Skullcrushers SZ|Skullcrushers SZ|French Press SZ
+Cable_One_Arm_Tricep_Extension	1	0	Einzelgriff oben, Handfläche nach oben	Arm neben dem Körper gestreckt	Einarmige Trizeps-Pushdowns Kabel
+Standing_Dumbbell_Triceps_Extension	1	1	Hantel hinter dem Kopf	Hantel über dem Kopf	Overhead Trizeps KH beidarmig|Trizepsdrücken über Kopf Kurzhantel
+Close-Grip_Barbell_Bench_Press	0	1	Enger Griff, Stange oben	Stange an der Brust	Bankdrücken eng (Close Grip)|Enges Bankdrücken
+Triceps_Pushdown_-_Rope_Attachment	0	1	Ellbogen gebeugt, Seil am oberen Kabelzug	Seilenden neben den Hüften	Trizepsdrücken (Seil, Kabelzug)|Trizepsdrücken Seil|Trizepsdrücken am Seil|Trizepsdrücken Kabelzug Seil|Pushdowns Seil|Trizeps Pushdown Seil
+Triceps_Pushdown_-_V-Bar_Attachment	0	1	V-Griff vor der Brust	Griff vor den Oberschenkeln	Trizepsdrücken V Griff
+Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench	0	0	Handflächen oben, Handgelenke abgesenkt	Hanteln aus den Handgelenken angehoben	Unterarm-Curls (Handgelenkbeugen KH)
+Palms-Down_Dumbbell_Wrist_Curl_Over_A_Bench	0	0	Handrücken oben, Handgelenke abgesenkt	Handrücken angehoben	Reverse Unterarm-Curls (Handgelenkstrecken)
+Seated_Two-Arm_Palms-Up_Low-Pulley_Wrist_Curl	0	1	Unterarme abgestützt, Handflächen oben	Griff aus den Handgelenken angehoben	Kabel-Unterarmcurls
+Seated_Palm-Up_Barbell_Wrist_Curl	0	1	Unterarme auf den Beinen	Stange aus den Handgelenken angehoben	Langhantel-Unterarmcurls sitzend
+Reverse_Barbell_Curl	0	1	Stange im Obergriff unten	Unterarme angehoben	Reverse Langhantel-Curls
+Farmers_Walk	0	1	Gewichte an beiden Seiten	Aufrechter Gang mit den Gewichten	Farmer's Walk / Griffkraft-Gehen|Farmer's Walk
+Reverse_Cable_Curl	1	0	Stange im Obergriff unten	Unterarme angehoben	Reverse Curls Kabelzug
+Cable_Crunch	0	1	Kniend, Seil seitlich am Kopf	Oberkörper eingerollt	Cable Crunches (Kabelzug)|Cable Crunch|Cable Crunches|Kabelcrunch|Kabel Crunches
+Crunches	0	1	Rücken am Boden, Beine aufgestellt	Schultern vom Boden angehoben	Crunch|Crunches
+Plank	0	1	Unterarme aufgestützt, Knie am Boden	Körper gestreckt im Unterarmstütz	Plank|Unterarmstütz

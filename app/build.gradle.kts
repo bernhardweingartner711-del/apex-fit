@@ -16,7 +16,7 @@ android {
 
         val apexBuildNumber = (project.findProperty("APEX_BUILD_ID") as? String)?.toIntOrNull() ?: 0
         versionCode = apexBuildNumber.coerceAtLeast(10)
-        versionName = "5.0.$apexBuildNumber"
+        versionName = "5.1.$apexBuildNumber"
 
         // Personal keys stay on the device. Never package a shared key.
         buildConfigField("int", "APEX_BUILD_NUMBER", "$apexBuildNumber")

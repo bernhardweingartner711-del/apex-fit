@@ -31,8 +31,6 @@ import com.apexfit.app.domain.ProgressiveOverloadEngine
 import com.apexfit.app.domain.SplitPresetCatalog
 import com.apexfit.app.domain.WorkoutScheduleManager
 import com.apexfit.app.domain.WarmupCalculator
-import com.apexfit.app.network.ExerciseDbPickItem
-import com.apexfit.app.network.ExerciseMediaRepository
 import com.apexfit.app.timer.RestTimerNotifier
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -234,68 +232,8 @@ fun TrainingOverloadScreen(
         )
     }
 
-    quickPhotoPickTemplate?.let { targetTmpl ->
-        var photoSearch by remember { mutableStateOf("") }
-        var pickerItems by remember { mutableStateOf<List<ExerciseDbPickItem>>(emptyList()) }
-        LaunchedEffect(photoSearch, targetTmpl.muscleGroup) {
-            pickerItems = ExerciseMediaRepository.searchCatalogForPicker(context, photoSearch, targetTmpl.muscleGroup)
-        }
-        AlertDialog(
-            onDismissRequest = { quickPhotoPickTemplate = null },
-            containerColor = CardBg,
-            title = {
-                Column {
-                    Text("1:1 Übungsbild festlegen", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
-                    Text(targetTmpl.exerciseName, style = MaterialTheme.typography.titleMedium)
-                }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = photoSearch,
-                        onValueChange = { photoSearch = it },
-                        label = { Text("Engl. Übung suchen (z. B. lateral raise, pulldown)...") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    LazyColumn(
-                        modifier = Modifier.heightIn(max = 320.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        items(pickerItems, key = { it.id }) { item ->
-                            McSlot(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        ExerciseMediaRepository.saveUserPhotoOverride(context, targetTmpl.exerciseName, item.id)
-                                        quickPhotoPickTemplate = null
-                                    }
-                            ) {
-                                Column(Modifier.padding(10.dp)) {
-                                    Text(item.displayName, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = OnBgColor)
-                                    Text("${item.equipment} • ${item.primaryMuscles}", style = MaterialTheme.typography.bodySmall, color = MutedText)
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(onClick = {
-                        ExerciseMediaRepository.disablePhotoForExercise(context, targetTmpl.exerciseName)
-                        quickPhotoPickTemplate = null
-                    }) { Text("Kein Bild") }
-                    TextButton(onClick = {
-                        ExerciseMediaRepository.clearUserPhotoOverride(context, targetTmpl.exerciseName)
-                        quickPhotoPickTemplate = null
-                    }) { Text("Auto") }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { quickPhotoPickTemplate = null }) { Text("Abbrechen") }
-            }
-        )
+    quickPhotoPickTemplate?.let { target ->
+        ExercisePhotoPicker(target.exerciseName, target.muscleGroup) { quickPhotoPickTemplate = null }
     }
 
     if (showCardioDialog) {
@@ -385,113 +323,43 @@ fun TrainingOverloadScreen(
     }
 
     infoAndChartTarget?.let { tmpl ->
-        val catItem = catalog.firstOrNull { it.name.equals(tmpl.exerciseName, ignoreCase = true) }
-        val instructions = catItem?.instructions?.ifBlank {
-            SeedData.defaultInstructionsFor(tmpl.exerciseName, tmpl.muscleGroup)
-        } ?: SeedData.defaultInstructionsFor(tmpl.exerciseName, tmpl.muscleGroup)
-        val visualType = catItem?.visualType ?: SeedData.visualTypeForMuscle(tmpl.muscleGroup)
+        val entry = catalog.firstOrNull { it.name.equals(tmpl.exerciseName, ignoreCase = true) }
         val history = allSets.filter { it.exerciseName == tmpl.exerciseName }
         val chartPoints = remember(history, tmpl.unit) { ProgressAnalytics.exercise1RMHistory(history, tmpl.unit) }
-        var showPhotoPicker by remember(tmpl) { mutableStateOf(false) }
-
-        if (showPhotoPicker) {
-            var photoSearch by remember { mutableStateOf("") }
-            var pickerItems by remember { mutableStateOf<List<ExerciseDbPickItem>>(emptyList()) }
-            LaunchedEffect(photoSearch, tmpl.muscleGroup) {
-                pickerItems = ExerciseMediaRepository.searchCatalogForPicker(context, photoSearch, tmpl.muscleGroup)
+        val setup = tmpl.setupNote.ifBlank { entry?.setupNote.orEmpty() }
+        val instructions = entry?.instructions.orEmpty().takeUnless {
+            it == SeedData.defaultInstructionsFor(tmpl.exerciseName, tmpl.muscleGroup)
+        }.orEmpty()
+        if (quickPhotoPickTemplate == null) {
+            androidx.compose.ui.window.Dialog(onDismissRequest = { infoAndChartTarget = null },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                Surface(shape = RoundedCornerShape(22.dp), color = CardBg, modifier = Modifier
+                    .padding(12.dp).widthIn(max = 520.dp).fillMaxWidth().heightIn(max = 720.dp)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(tmpl.exerciseName, style = MaterialTheme.typography.titleLarge)
+                                Text(tmpl.muscleGroup, style = MaterialTheme.typography.bodyMedium, color = MutedText)
+                            }
+                            IconButton(onClick = { infoAndChartTarget = null }) { Icon(Icons.Default.Close, "Schließen") }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ExerciseGuide(tmpl.exerciseName) { quickPhotoPickTemplate = tmpl }
+                            if (setup.isNotBlank()) Text(setup, style = MaterialTheme.typography.bodyMedium)
+                            if (instructions.isNotBlank()) Text(instructions, style = MaterialTheme.typography.bodyMedium)
+                            if (chartPoints.isNotEmpty()) {
+                                HorizontalDivider(color = CardBorder)
+                                Text("Kraftverlauf · 1RM in ${tmpl.unit}", style = MaterialTheme.typography.titleSmall)
+                                ApexLineChart(values = chartPoints.map { it.estimated1RM },
+                                    labels = chartPoints.map { it.date.takeLast(5) }, lineColor = AccentGreen, unitSuffix = tmpl.unit)
+                            }
+                        }
+                    }
+                }
             }
-            AlertDialog(
-                onDismissRequest = { showPhotoPicker = false },
-                containerColor = CardBg,
-                title = {
-                    Column {
-                        Text("1:1 Foto wählen", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
-                        Text(tmpl.exerciseName, style = MaterialTheme.typography.titleMedium)
-                    }
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = photoSearch,
-                            onValueChange = { photoSearch = it },
-                            label = { Text("Engl. Übungsname suchen (z. B. curl, press)...") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        LazyColumn(
-                            modifier = Modifier.heightIn(max = 320.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            items(pickerItems, key = { it.id }) { item ->
-                                McSlot(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            ExerciseMediaRepository.saveUserPhotoOverride(context, tmpl.exerciseName, item.id)
-                                            showPhotoPicker = false
-                                        }
-                                ) {
-                                    Column(Modifier.padding(10.dp)) {
-                                        Text(item.displayName, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = OnBgColor)
-                                        Text("${item.equipment} • ${item.primaryMuscles}", style = MaterialTheme.typography.bodySmall, color = MutedText)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        ExerciseMediaRepository.clearUserPhotoOverride(context, tmpl.exerciseName)
-                        showPhotoPicker = false
-                    }) { Text("Auto-Reset") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showPhotoPicker = false }) { Text("Abbrechen") }
-                }
-            )
         }
-
-        AlertDialog(
-            onDismissRequest = { infoAndChartTarget = null },
-            containerColor = CardBg,
-            title = { Text(tmpl.exerciseName, style = MaterialTheme.typography.titleMedium) },
-            text = {
-                LazyColumn(modifier = Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ExerciseVisualCanvas(
-                                visualType = visualType,
-                                muscleGroup = tmpl.muscleGroup,
-                                exerciseName = tmpl.exerciseName
-                            )
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { showPhotoPicker = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                                    Icon(Icons.Default.ImageSearch, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Foto manuell zuordnen", style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-                    }
-                    item {
-                        Text("Ausführung", style = MaterialTheme.typography.titleSmall, color = AccentGreen)
-                        Spacer(Modifier.height(4.dp))
-                        McSlot(modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                instructions.split("\n").filter { it.isNotBlank() }.forEach { line -> Text(line, style = MaterialTheme.typography.bodySmall) }
-                            }
-                        }
-                    }
-                    item {
-                        Text("1RM-Verlauf (${tmpl.unit})", style = MaterialTheme.typography.titleSmall, color = AccentBlue)
-                        Spacer(Modifier.height(4.dp))
-                        ApexLineChart(values = chartPoints.map { it.estimated1RM }, labels = chartPoints.map { it.date.takeLast(5) }, lineColor = AccentGreen, unitSuffix = tmpl.unit)
-                    }
-                }
-            },
-            confirmButton = { Button(onClick = { infoAndChartTarget = null }) { Text("Fertig") } }
-        )
     }
 
     editSetTarget?.let { s ->
@@ -562,13 +430,7 @@ fun TrainingOverloadScreen(
                                 swapTargetTemplate = null
                             }) {
                                 Row(Modifier.padding(8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    ExerciseVisualCanvas(
-                                        visualType = alt.visualType.ifBlank { SeedData.visualTypeForMuscle(alt.muscleGroup) },
-                                        muscleGroup = alt.muscleGroup,
-                                        compact = true,
-                                        exerciseName = alt.name,
-                                        modifier = Modifier.width(105.dp)
-                                    )
+                                    ExerciseThumbnail(alt.name, Modifier.width(78.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(alt.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                                         Text("${alt.muscleGroup} • ${alt.equipment}", style = MaterialTheme.typography.bodySmall, color = AccentBlue)
@@ -676,13 +538,7 @@ fun TrainingOverloadScreen(
                                 addExerciseDayTarget = null
                             }) {
                                 Row(Modifier.padding(8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    ExerciseVisualCanvas(
-                                        visualType = ex.visualType.ifBlank { SeedData.visualTypeForMuscle(ex.muscleGroup) },
-                                        muscleGroup = ex.muscleGroup,
-                                        compact = true,
-                                        exerciseName = ex.name,
-                                        modifier = Modifier.width(105.dp)
-                                    )
+                                    ExerciseThumbnail(ex.name, Modifier.width(78.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(ex.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                                         Text("${ex.muscleGroup} • ${ex.equipment}", style = MaterialTheme.typography.bodySmall, color = AccentBlue)
@@ -747,85 +603,153 @@ fun TrainingOverloadScreen(
         return
     }
     LazyColumn(contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-        item { SectionTitle("Training", "${days.size} Tage  ·  ${splitTemplates.sumOf { it.targetSets }} Sätze pro Woche") }
-        val pick = splitTemplates.filter { it.dayCode == preferred }
-        if(pick.isNotEmpty()) item {
-            SessionBanner("Schnellstart",pick.first().dayTitle,
-                "${pick.size} Übungen  ·  ${pick.sumOf { it.targetSets }} Sätze","Training starten") { vm.training.begin(pick) }
-        }
-        if (canUndo) item { TextButton(onClick={vm.undoPlan()}) { Text("Letzte Planänderung zurücknehmen") } }
-        // Aktiver Trainingsplan + Trainingstage & Erinnerung
         item {
-            val activeSplitInfo = SplitPresetCatalog.findByCode(activeSplit)
+            var options by remember { mutableStateOf(false) }
+            val split = SplitPresetCatalog.findByCode(activeSplit)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Training", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    Text(split.title, style = MaterialTheme.typography.bodyMedium, color = MutedText)
+                }
+                Box {
+                    IconButton(onClick = { options = true }) { Icon(Icons.Default.Tune, "Training anpassen") }
+                    DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
+                        DropdownMenuItem(text = { Text("Split wechseln") },
+                            onClick = { options = false; showSplitPicker = true })
+                        DropdownMenuItem(text = { Text("Muskelgruppen anpassen") },
+                            onClick = { options = false; showAiCoachDialog = true })
+                        DropdownMenuItem(text = { Text("Trainingstage & Erinnerung") },
+                            onClick = { options = false; showScheduleDialog = true })
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).clickable { showScheduleDialog = true }.padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (scheduleCfg.eveningReminderEnabled) Icons.Default.NotificationsActive else Icons.Default.CalendarToday,
+                        "Trainingswoche", Modifier.size(18.dp), tint = MutedText)
+                    Text(if (days.size != scheduleCfg.trainingDays.size) "${days.size} Trainingstage wählen" else scheduleCfg.daysSummary(),
+                        color = if (days.size != scheduleCfg.trainingDays.size) AccentAmber else OnBgColor,
+                        style = MaterialTheme.typography.labelLarge)
+                }
+                TextButton(onClick = { showCardioDialog = true }) { Text("+ Cardio") }
+            }
+        }
+        if (canUndo) item { TextButton(onClick = { vm.undoPlan() }) { Text("Planänderung zurücknehmen") } }
+
+        items(days, key = { it.first }) { (dayCode, dayTitle) ->
+            val dayExercises = splitTemplates.filter { it.dayCode == dayCode }
+            val isExpanded = expandedDays[dayCode] ?: false
+            val totalDaySets = dayExercises.sumOf { it.targetSets }
+            val assignedWeekdays = scheduleCfg.trainingDays.sorted().filter { wd ->
+                WorkoutScheduleManager.assignedDayForWeekday(wd, scheduleCfg, days)?.first == dayCode
+            }
+
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { expandedDays[dayCode] = !isExpanded },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Column(Modifier.weight(1f)) {
-                            Text("AKTIVER SPLIT", style = MaterialTheme.typography.labelSmall, color = MutedText)
-                            Spacer(Modifier.height(2.dp))
-                            Text(activeSplitInfo.title, style = MaterialTheme.typography.titleMedium, color = OnBgColor)
-                            Text("${activeSplitInfo.daysPerWeek} Tage · ${splitTemplates.sumOf { it.targetSets }} Arbeitssätze/Woche", style = MaterialTheme.typography.bodySmall, color = MutedText)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilledTonalButton(
-                                onClick = { showAiCoachDialog = true },
-                                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)
-                            ) {
-                                Text("Fokus", style = MaterialTheme.typography.labelLarge)
+                            Text(dayTitle, style = MaterialTheme.typography.titleMedium, color = OnBgColor)
+                            if (assignedWeekdays.isNotEmpty()) {
+                                Text(assignedWeekdays.joinToString(" · ") { WorkoutScheduleManager.dayShortName(it) },
+                                    style = MaterialTheme.typography.labelMedium, color = AccentGreen)
                             }
-                            FilledTonalButton(
-                                onClick = { showSplitPicker = true },
-                                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)
-                            ) {
-                                Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Split", style = MaterialTheme.typography.labelLarge)
-                            }
+                            Text("${dayExercises.size} Übungen · $totalDaySets Sätze", style = MaterialTheme.typography.bodySmall, color = MutedText)
                         }
+                        Icon(
+                            imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = "Aufklappen",
+                            tint = if (isExpanded) AccentGreen else MutedText
+                        )
                     }
 
-                    McSlot(modifier = Modifier.fillMaxWidth().clickable { showScheduleDialog = true }) {
-                        Row(
-                            Modifier.padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    if (scheduleCfg.eveningReminderEnabled) Icons.Default.NotificationsActive else Icons.Default.CalendarToday,
-                                    contentDescription = null,
-                                    tint = AccentGreen,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Column {
-                                    Text(
-                                        scheduleCfg.daysSummary(),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = OnBgColor
-                                    )
-                                    Text(
-                                        if (scheduleCfg.eveningReminderEnabled) "Erinnerung jeweils am Abend zuvor um ${scheduleCfg.formattedTime()} Uhr"
-                                        else "Abend-Erinnerung aus (tippen zum Einstellen)",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MutedText
-                                    )
+                    if (isExpanded) {
+                        Button(onClick={vm.training.begin(dayExercises)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
+                            Icon(Icons.Default.PlayArrow,null)
+                            Text("Einheit starten")
+                        }
+                        dayExercises.forEach { ex ->
+                            key(ex.id) {
+                                val history = allSets.filter { it.exerciseName == ex.exerciseName }
+                                val todaySets = history.filter {
+                                    it.date == todayStr && it.dayCode == ex.dayCode && it.splitType == ex.splitType
+                                }.sortedBy { it.setNumber }
+                                val advice = remember(history, ex) { ProgressiveOverloadEngine.evaluate(ex, history) }
+                                val partner = WorkoutRules.partner(dayExercises, ex)
+                                var menu by remember { mutableStateOf(false) }
+                                HorizontalDivider(color = CardBorder)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(Modifier.weight(1f).clickable(onClickLabel = "Ausführung und Verlauf") {
+                                        infoAndChartTarget = ex
+                                    }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        ExerciseThumbnail(ex.exerciseName)
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(ex.exerciseName, style = MaterialTheme.typography.titleSmall)
+                                            Text("${ex.targetSets} × ${ex.repMin}–${ex.repMax}  ·  ${ex.restSeconds} s Pause",
+                                                style = MaterialTheme.typography.bodySmall, color = MutedText)
+                                            if (partner != null) Text("Mit ${partner.exerciseName}",
+                                                style = MaterialTheme.typography.bodySmall, color = AccentBlue)
+                                            if (ProgressAnalytics.isCurrentPR(history, todayStr, ex.unit)) {
+                                                Text("Neuer Bestwert", color = AccentGreen, style = MaterialTheme.typography.labelMedium)
+                                            } else if (advice.suggestedWeight > 0) {
+                                                Text("Ziel  ${compact(advice.suggestedWeight)} ${ex.unit} × ${advice.suggestedReps}",
+                                                    style = MaterialTheme.typography.labelMedium, color = AccentGreen)
+                                            }
+                                        }
+                                    }
+                                    Box {
+                                        IconButton(onClick = { menu = true }) {
+                                            Icon(Icons.Default.MoreVert, "${ex.exerciseName} bearbeiten", tint = MutedText)
+                                        }
+                                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                            @Composable fun Option(label: String, action: () -> Unit) {
+                                                DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; action() })
+                                            }
+                                            Option("Ausführung & Verlauf") { infoAndChartTarget = ex }
+                                            Option("Foto ändern") { quickPhotoPickTemplate = ex }
+                                            Option("Sätze & Pause") { editTemplateTarget = ex }
+                                            Option("Übung tauschen") { swapTargetTemplate = ex }
+                                            Option("Aufwärmen") { warmupTarget = ex.exerciseName to (advice.suggestedWeight to ex.unit) }
+                                            Option(if (ex.unit == "kg") "Auf lbs umstellen" else "Auf kg umstellen") { vm.toggleExerciseUnit(ex) }
+                                            Option("Aus dem Plan entfernen") { deleting = ex }
+                                        }
+                                    }
+                                }
+                                if (todaySets.isNotEmpty()) {
+                                    HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.06f))
+                                    todaySets.forEach { s ->
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                "Satz ${s.setNumber} · ${s.weight} ${s.unit} × ${s.reps} (RIR ${s.rir})",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = OnBgColor
+                                            )
+                                            Row {
+                                                IconButton(onClick = { editSetTarget = s }, modifier = Modifier.size(26.dp)) {
+                                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp), tint = MutedText)
+                                                }
+                                                IconButton(onClick = { vm.deleteWorkoutSet(s) }, modifier = Modifier.size(36.dp)) {
+                                                    Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp), tint = MutedText)
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
-                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MutedText, modifier = Modifier.size(18.dp))
                         }
-                    }
-
-                    if (days.size != scheduleCfg.trainingDays.size) TextButton(onClick={showScheduleDialog=true}) {
-                        Text("${days.size} Trainingstage im Kalender auswählen",color=AccentAmber)
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                            TextButton(onClick={addExerciseDayTarget=dayCode to dayTitle}) { Text("+ Übung") }
+                            TextButton(onClick={arrangeRows=dayExercises}) { Text("Sortieren & Supersätze") }
+                        }
                     }
                 }
             }
         }
-
         // Cardio
         item {
             McCard {
@@ -848,198 +772,6 @@ fun TrainingOverloadScreen(
                             Text("Zuletzt: ${lastCardio.activityType} · ${lastCardio.durationMinutes} Min. (${lastCardio.date})", style = MaterialTheme.typography.bodySmall, color = MutedText)
                             IconButton(onClick = { vm.deleteCardio(lastCardio) }, modifier = Modifier.size(24.dp)) {
                                 Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp), tint = MutedText)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Text("Deine Trainingstage",style=MaterialTheme.typography.titleLarge)
-        }
-
-        items(days, key = { it.first }) { (dayCode, dayTitle) ->
-            val dayExercises = splitTemplates.filter { it.dayCode == dayCode }
-            val isExpanded = expandedDays[dayCode] ?: false
-            val totalDaySets = dayExercises.sumOf { it.targetSets }
-            val assignedWeekdays = scheduleCfg.trainingDays.sorted().filter { wd ->
-                WorkoutScheduleManager.assignedDayForWeekday(wd, scheduleCfg, days)?.first == dayCode
-            }
-
-            McCard {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth().clickable { expandedDays[dayCode] = !isExpanded },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(dayTitle, style = MaterialTheme.typography.titleMedium, color = OnBgColor)
-                                if (assignedWeekdays.isNotEmpty()) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = AccentGreen.copy(alpha = 0.16f)
-                                    ) {
-                                        Text(
-                                            assignedWeekdays.joinToString("/") { WorkoutScheduleManager.dayShortName(it) },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = AccentGreen,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            Text("${dayExercises.size} Übungen · $totalDaySets Sätze", style = MaterialTheme.typography.bodySmall, color = MutedText)
-                        }
-                        Icon(
-                            imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = "Aufklappen",
-                            tint = if (isExpanded) AccentGreen else MutedText
-                        )
-                    }
-
-                    if (isExpanded) {
-                        HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.06f))
-
-                        Button(onClick={vm.training.begin(dayExercises)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
-                            Icon(Icons.Default.PlayArrow,null)
-                            Text("Einheit starten")
-                        }
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                            TextButton(onClick={addExerciseDayTarget=dayCode to dayTitle}) { Text("+ Übung") }
-                            TextButton(onClick={arrangeRows=dayExercises}) { Text("Sortieren & Supersätze") }
-                        }
-                        dayExercises.forEach { ex ->
-                            val catItem = catalog.firstOrNull { it.name.equals(ex.exerciseName, ignoreCase = true) }
-                            val visualType = catItem?.visualType ?: SeedData.visualTypeForMuscle(ex.muscleGroup)
-                            val history = allSets.filter { it.exerciseName == ex.exerciseName }
-                            val todaySets = history.filter { it.date == todayStr && it.dayCode==ex.dayCode && it.splitType==ex.splitType }.sortedBy { it.setNumber }
-                            val isPR = remember(history, todayStr, ex.unit) { ProgressAnalytics.isCurrentPR(history, todayStr, ex.unit) }
-                            val advice = remember(history, ex.unit, ex.weightStep, ex.repMin, ex.repMax) {
-                                ProgressiveOverloadEngine.evaluate(ex, history)
-                            }
-
-                            var hasExactPhoto by remember(ex.exerciseName) { mutableStateOf(false) }
-                            var matchedPhotoTitle by remember(ex.exerciseName) { mutableStateOf("") }
-
-                            McSlot(modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(ex.exerciseName, style = MaterialTheme.typography.titleSmall, color = OnBgColor)
-                                            Spacer(Modifier.height(2.dp))
-                                            Text(
-                                                "${ex.targetSets} × ${ex.repMin}–${ex.repMax}  ·  ${ex.restSeconds} s Pause" +
-                                                    (WorkoutRules.partner(dayExercises,ex)?.let { "  ·  Supersatz mit ${it.exerciseName}" } ?: ""),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MutedText
-                                            )
-                                            if (isPR) {
-                                                Text("Neuer Bestwert heute", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
-                                            }
-                                        }
-                                        Surface(
-                                            onClick = { vm.toggleExerciseUnit(ex) },
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = CardBg
-                                        ) {
-                                            Text(
-                                                ex.unit,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MutedText,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                            )
-                                        }
-                                    }
-
-                                    // Zeigt das Foto NUR dann, wenn ein 100 % verifizierter 1:1-Treffer existiert!
-                                    Row(
-                                        Modifier.fillMaxWidth().clickable { infoAndChartTarget = ex },
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        ExerciseVisualCanvas(
-                                            visualType = visualType,
-                                            muscleGroup = ex.muscleGroup,
-                                            compact = true,
-                                            exerciseName = ex.exerciseName,
-                                            onHasExactPhoto = { ok, lbl ->
-                                                hasExactPhoto = ok
-                                                matchedPhotoTitle = lbl
-                                            },
-                                            modifier = if (hasExactPhoto) Modifier.width(108.dp) else Modifier.width(0.dp)
-                                        )
-                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Text(advice.actionTitle, style = MaterialTheme.typography.labelLarge, color = AccentGreen)
-                                            Text(
-                                                if (hasExactPhoto && matchedPhotoTitle.isNotBlank()) {
-                                                    "$matchedPhotoTitle · Tippen für Ausführung"
-                                                } else {
-                                                    "Ausführung & 1RM-Verlauf ansehen"
-                                                },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MutedText
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = { quickPhotoPickTemplate = ex },
-                                            modifier = Modifier.size(30.dp)
-                                        ) {
-                                            Icon(Icons.Default.ImageSearch, contentDescription = "1:1 Bild wählen", tint = MutedText, modifier = Modifier.size(17.dp))
-                                        }
-                                    }
-
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            TextButton(
-                                                onClick = { swapTargetTemplate = ex },
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                            ) { Text("Tauschen", style = MaterialTheme.typography.bodySmall, color = MutedText) }
-                                            TextButton(
-                                                onClick = {
-                                                    val w = advice.suggestedWeight
-                                                    warmupTarget = ex.exerciseName to (w to ex.unit)
-                                                },
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                            ) { Text("Aufwärmen", style = MaterialTheme.typography.bodySmall, color = MutedText) }
-                                            TextButton(
-                                                onClick = { editTemplateTarget = ex },
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                            ) { Text("Sätze", style = MaterialTheme.typography.bodySmall, color = MutedText) }
-                                        }
-                                        IconButton(onClick = { deleting=ex }, modifier = Modifier.size(36.dp)) {
-                                            Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = MutedText)
-                                        }
-                                    }
-
-
-                                    if (todaySets.isNotEmpty()) {
-                                        HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.06f))
-                                        todaySets.forEach { s ->
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                Text(
-                                                    "Satz ${s.setNumber} · ${s.weight} ${s.unit} × ${s.reps} (RIR ${s.rir})",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = OnBgColor
-                                                )
-                                                Row {
-                                                    IconButton(onClick = { editSetTarget = s }, modifier = Modifier.size(26.dp)) {
-                                                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp), tint = MutedText)
-                                                    }
-                                                    IconButton(onClick = { vm.deleteWorkoutSet(s) }, modifier = Modifier.size(36.dp)) {
-                                                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp), tint = MutedText)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
                             }
                         }
                     }

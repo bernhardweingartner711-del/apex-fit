@@ -1,4 +1,4 @@
-# APEX FIT 5.0
+# APEX FIT 5.1
 
 Native Android-App für Krafttraining, Ernährung und Fortschritt. Die Oberfläche nutzt Kotlin und Jetpack Compose, die lokalen Daten liegen in Room. Mindestversion ist Android 9 (API 28).
 
@@ -9,6 +9,14 @@ Native Android-App für Krafttraining, Ernährung und Fortschritt. Die Oberfläc
 - Über die Übungsliste kannst du Übungen umsortieren oder zu Supersätzen verbinden. Die Pause startet nach der Runde. Voreingestellt sind 60 Sekunden.
 - Beim Abschließen siehst du die Zusammenfassung. Mit entsprechender Berechtigung schreibt die App eine Trainingseinheit in Health Connect.
 - Im Fortschrittsbereich kannst du die Sätze pro Muskelgruppe mit dem Plan und zwei ausgewählte Fotos miteinander vergleichen.
+
+## Übungsfotos
+
+Tippe im Trainingsplan oder in der laufenden Einheit auf die Übung. Du kannst zwischen Start und Ende wechseln und ein Foto per Tipp vergrößern. Im Menü der Übung kannst du ein anderes Bild auswählen, ein eigenes vom Gerät verwenden oder die Vorschau ausblenden. „Standard“ setzt die Auswahl zurück. Beim Wechsel wird eine zuvor importierte lokale Kopie entfernt. Die Originaldatei auf dem Gerät bleibt erhalten.
+
+Die Zuordnung in `app/src/main/assets/exercise-photos.tsv` nutzt vollständige Namen und geprüfte Varianten. Pro Zeile stehen die Quell-ID, der Index der Ausgangsposition, der Index des Vorschaubilds, zwei Bildbeschreibungen und die zulässigen Namen. Eine freie Suche dient nur der manuellen Auswahl.
+
+Die Fotos stammen aus [Free Exercise DB](https://github.com/yuhonas/free-exercise-db/tree/c8b21064cd8f2f36263125e21edb98eab00286b6) ([Lizenz](https://github.com/yuhonas/free-exercise-db/blob/c8b21064cd8f2f36263125e21edb98eab00286b6/LICENSE.md)). Der Workflow übernimmt die ausgewählten Fotopaare unverändert in die APK. Für einen lokalen Offline-Build vor Gradle `node scripts/pack-photos.mjs <Pfad-zur-ausgecheckten-Quelldatenbank>` mit derselben Git-Revision ausführen. Ohne diesen Schritt lädt die App fehlende Fotos beim ersten Aufruf online. Die erweiterte Auswahl benötigt für weitere Fotos ebenfalls Internet.
 
 ## Daten und Sicherung
 
