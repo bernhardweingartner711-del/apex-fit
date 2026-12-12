@@ -27,6 +27,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.apexfit.app.data.*
 import com.apexfit.app.domain.HabitStreakEngine
+import com.apexfit.app.domain.SplitPresetCatalog
+import com.apexfit.app.domain.WorkoutScheduleManager
 import com.apexfit.app.health.HealthSummary
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -71,6 +73,9 @@ fun TodayDashboardScreen(
 
     var showWeighDialog by remember { mutableStateOf(false) }
     var showExceptionDialog by remember { mutableStateOf(false) }
+    var showScheduleDialog by remember { mutableStateOf(false) }
+    val scheduleCfg by WorkoutScheduleManager.scheduleState.collectAsState()
+    val allTemplates by vm.workoutTemplates.collectAsState()
 
     if (showWeighDialog) {
         var wStr by remember { mutableStateOf("%.1f".format(latestWeight).replace(",", ".")) }
@@ -114,8 +119,8 @@ fun TodayDashboardScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = exType == "SICK", onClick = { exType = "SICK" }, label = { Text("Krank") })
-                        FilterChip(selected = exType == "VACATION", onClick = { exType = "VACATION" }, label = { Text("Urlaub") })
+                        ApexPillChip(label = "Krank", selected = exType == "SICK", onClick = { exType = "SICK" })
+                        ApexPillChip(label = "Urlaub", selected = exType == "VACATION", onClick = { exType = "VACATION" })
                     }
                     OutlinedTextField(
                         value = daysStr,
@@ -142,62 +147,88 @@ fun TodayDashboardScreen(
         )
     }
 
+    if (showScheduleDialog) {
+        TrainingScheduleDialog(
+            activeSplitCode = profile.activeSplit,
+            splitTemplates = allTemplates,
+            onDismiss = { showScheduleDialog = false }
+        )
+    }
+
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Streak & Ausnahme Header
         item {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    "${streak.tierName} • ${streak.streakDays}d",
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = AccentBlue
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.clickable { showExceptionDialog = true }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(7.dp).background(AccentGreen, RoundedCornerShape(99.dp)))
+                    Text(
+                        "${streak.tierName} · ${streak.streakDays} Tage",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = OnBgColor
+                    )
+                }
+                Surface(
+                    onClick = { showExceptionDialog = true },
+                    shape = RoundedCornerShape(99.dp),
+                    color = SurfaceAlt
                 ) {
-                    Icon(Icons.Default.Shield, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(16.dp))
-                    Text("Krank / Urlaub", style = MaterialTheme.typography.labelMedium, color = AccentGreen)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Icon(Icons.Default.Shield, contentDescription = null, tint = MutedText, modifier = Modifier.size(13.dp))
+                        Text("Krank / Urlaub", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                    }
                 }
             }
         }
 
-        // Wochenleiste (Mo - So)
         item {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                weekDays.forEachIndexed { idx, d ->
-                    val isToday = d == today
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(dayShorts[idx], style = MaterialTheme.typography.labelSmall, color = MutedText)
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isToday) OnBgColor else Color.Transparent),
-                            contentAlignment = Alignment.Center
+            McCard {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    weekDays.forEachIndexed { idx, d ->
+                        val isToday = d == today
+                        val isTrainingDay = d.dayOfWeek.value in scheduleCfg.trainingDays
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                d.dayOfMonth.toString(),
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isToday) DarkBg else OnBgColor,
-                                style = MaterialTheme.typography.labelMedium
+                                dayShorts[idx],
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isToday) AccentGreen else MutedText
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isToday) AccentGreen else Color.Transparent),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    d.dayOfMonth.toString(),
+                                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isToday) DarkBg else OnBgColor,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(4.dp)
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(if (isTrainingDay) AccentGreen else Color.Transparent)
                             )
                         }
                     }
@@ -206,16 +237,63 @@ fun TodayDashboardScreen(
         }
 
         item {
-            Text("GEWOHNHEITEN", style = MaterialTheme.typography.labelMedium, color = MutedText)
+            val splitDays = allTemplates
+                .filter { it.splitType == profile.activeSplit }
+                .map { it.dayCode to it.dayTitle }
+                .distinct()
+                .sortedBy { it.first }
+            val nextTraining = WorkoutScheduleManager.nextScheduledTraining(today, scheduleCfg, splitDays)
+            val splitInfo = SplitPresetCatalog.findByCode(profile.activeSplit)
+
+            McCard {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onNavigateToTab(1) }
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            if (nextTraining?.third == true) "HEUTE GEPLANT" else "NÄCHSTES TRAINING",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (nextTraining?.third == true) AccentGreen else MutedText
+                        )
+                        Text(
+                            nextTraining?.second?.second ?: splitInfo.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = OnBgColor
+                        )
+                        Text(
+                            if (nextTraining != null && !nextTraining.third) {
+                                "${WorkoutScheduleManager.dayFullName(nextTraining.first.dayOfWeek.value)} • ${scheduleCfg.daysSummary()}"
+                            } else {
+                                "${scheduleCfg.daysSummary()}${if (scheduleCfg.eveningReminderEnabled) " • Vorabend ${scheduleCfg.formattedTime()}" else ""}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedText
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = { showScheduleDialog = true },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("Tage", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
         }
 
-        // Zeile 1: Schritte & Kalorien — exakt gleich große Quadrate (aspectRatio(1f))
+        item {
+            Text("ÜBERSICHT", style = MaterialTheme.typography.labelSmall, color = MutedText)
+        }
+
         item {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Schritte-Quadrat
                 McCard(
                     modifier = Modifier
                         .weight(1f)
@@ -223,45 +301,36 @@ fun TodayDashboardScreen(
                         .clickable { onNavigateToTab(1) }
                 ) {
                     Column(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(14.dp),
+                        Modifier.fillMaxSize().padding(15.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("Schritte", style = MaterialTheme.typography.titleMedium, color = OnBgColor)
-                            Text("Heute", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MutedText, modifier = Modifier.size(16.dp))
                         }
 
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             McXpBar(
                                 progress = stepsToday.toFloat() / stepGoal.toFloat(),
                                 color = AccentGreen,
-                                height = 7.dp
+                                height = 6.dp
                             )
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                Text("8.000 Ziel", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall, color = MutedText)
-                            }
+                            Text(
+                                if (healthSummary.distanceKm > 0.05f) "${"%.1f".format(healthSummary.distanceKm)} km · Ziel 8.000" else "Ziel 8.000",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedText
+                            )
                         }
 
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "$stepsToday Schritte",
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = OnBgColor
-                            )
-                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MutedText, modifier = Modifier.size(16.dp))
-                        }
+                        Text(
+                            "$stepsToday",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = OnBgColor
+                        )
                     }
                 }
 
-                // Kalorien-Quadrat
                 McCard(
                     modifier = Modifier
                         .weight(1f)
@@ -273,25 +342,21 @@ fun TodayDashboardScreen(
                     val ringFill = if (todayKcal > profile.targetCalories * 1.05f) AccentRed else AccentGreen
 
                     Column(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(14.dp),
+                        Modifier.fillMaxSize().padding(15.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("Kalorien", style = MaterialTheme.typography.titleMedium, color = OnBgColor)
-                            Text("Heute", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MutedText, modifier = Modifier.size(16.dp))
                         }
 
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
+                            modifier = Modifier.fillMaxWidth().weight(1f),
                             contentAlignment = Alignment.Center
                         ) {
-                            Box(modifier = Modifier.size(78.dp), contentAlignment = Alignment.Center) {
+                            Box(modifier = Modifier.size(76.dp), contentAlignment = Alignment.Center) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val strokeW = 7.dp.toPx()
+                                    val strokeW = 6.5.dp.toPx()
                                     val inset = strokeW / 2f + 2.dp.toPx()
                                     val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
                                     drawArc(
@@ -316,37 +381,27 @@ fun TodayDashboardScreen(
                                     }
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("$todayKcal", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, color = OnBgColor)
-                                    Text("/ ${profile.targetCalories}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall, color = MutedText)
+                                    Text("$todayKcal", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, color = OnBgColor)
+                                    Text("/ ${profile.targetCalories}", style = MaterialTheme.typography.labelSmall, color = MutedText)
                                 }
                             }
                         }
 
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "Wasser: ${"%.1f".format(todayWaterL)}L",
-                                fontFamily = FontFamily.Monospace,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = AccentAmber
-                            )
-                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MutedText, modifier = Modifier.size(16.dp))
-                        }
+                        Text(
+                            "Wasser ${"%.1f".format(todayWaterL)} L",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedText
+                        )
                     }
                 }
             }
         }
 
-        // Zeile 2: Weigh-In & Trainings — ebenfalls exakt gleich große Quadrate (aspectRatio(1f))
         item {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Weigh-In Quadrat
                 McCard(
                     modifier = Modifier
                         .weight(1f)
@@ -354,14 +409,12 @@ fun TodayDashboardScreen(
                         .clickable { showWeighDialog = true }
                 ) {
                     Column(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(14.dp),
+                        Modifier.fillMaxSize().padding(15.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
-                            Text("Weigh-In", style = MaterialTheme.typography.titleMedium, color = OnBgColor)
-                            Text("Letzte 30 Tage", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Gewicht", style = MaterialTheme.typography.titleMedium, color = OnBgColor)
+                            Text("+ Log", style = MaterialTheme.typography.labelMedium, color = AccentGreen)
                         }
 
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -373,34 +426,24 @@ fun TodayDashboardScreen(
                                         val hasW = cell != null && cell.date.toString() in weightDates30
                                         Box(
                                             modifier = Modifier
-                                                .size(9.dp)
-                                                .clip(RoundedCornerShape(3.dp))
+                                                .size(8.dp)
+                                                .clip(RoundedCornerShape(2.5.dp))
                                                 .background(if (hasW) AccentBlue else SurfaceAlt)
                                         )
                                     }
                                 }
                             }
-                            McXpBar(progress = (weightDates30.size / 30f).coerceIn(0.08f, 1f), color = AccentBlue, height = 4.dp)
                         }
 
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "${"%.1f".format(latestWeight)} kg",
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = AccentBlue
-                            )
-                            Text("+ Wiegen", style = MaterialTheme.typography.labelSmall, color = MutedText)
-                        }
+                        Text(
+                            "${"%.1f".format(latestWeight)} kg",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = OnBgColor
+                        )
                     }
                 }
 
-                // Trainings Quadrat
                 McCard(
                     modifier = Modifier
                         .weight(1f)
@@ -408,14 +451,12 @@ fun TodayDashboardScreen(
                         .clickable { onNavigateToTab(1) }
                 ) {
                     Column(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(14.dp),
+                        Modifier.fillMaxSize().padding(15.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
-                            Text("Trainings", style = MaterialTheme.typography.titleMedium, color = OnBgColor)
-                            Text("Letzte 30 Tage", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Workouts", style = MaterialTheme.typography.titleMedium, color = OnBgColor)
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MutedText, modifier = Modifier.size(16.dp))
                         }
 
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -427,36 +468,27 @@ fun TodayDashboardScreen(
                                         val active = cell != null && (cell.hasStrength || cell.hasCardio)
                                         Box(
                                             modifier = Modifier
-                                                .size(9.dp)
-                                                .clip(RoundedCornerShape(3.dp))
+                                                .size(8.dp)
+                                                .clip(RoundedCornerShape(2.5.dp))
                                                 .background(if (active) AccentGreen else SurfaceAlt)
                                         )
                                     }
                                 }
                             }
-                            McXpBar(progress = (activeTrainingDays30 / 15f).coerceIn(0.05f, 1f), color = AccentGreen, height = 4.dp)
                         }
 
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "$activeTrainingDays30 Tage aktiv",
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = AccentAmber
-                            )
-                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MutedText, modifier = Modifier.size(16.dp))
-                        }
+                        Text(
+                            "$activeTrainingDays30 / 30d",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = OnBgColor
+                        )
                     }
                 }
             }
         }
 
-        // Fitdays / Health Connect Karte
+        // Fitdays & Health Connect Karte (alle Körper-, Aktivitäts-, Wasser-, Herz- & Schlafdaten)
         item {
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -466,39 +498,52 @@ fun TodayDashboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Fitdays via Health Connect", style = MaterialTheme.typography.titleSmall, color = AccentAmber)
+                            Text("Fitdays & Health Connect", style = MaterialTheme.typography.titleMedium, color = OnBgColor)
                             Text(
-                                if (healthSummary.hasPermissions) "Fitdays & Health Connect synchronisiert" else "Tippe auf Sync zum Verbinden",
+                                healthSummary.statusMessage,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MutedText
                             )
                         }
-                        OutlinedButton(onClick = {
-                            if (!healthSummary.hasPermissions && healthSummary.isAvailable) onConnectHealth()
-                            else vm.refreshHealthConnect()
-                        }) {
-                            Text("Sync", style = MaterialTheme.typography.labelSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (healthSummary.hasPermissions) {
+                                TextButton(
+                                    onClick = { vm.healthManager.openHealthConnectSettings() },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Rechte", style = MaterialTheme.typography.labelLarge, color = MutedText)
+                                }
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    if (!healthSummary.hasPermissions && healthSummary.isAvailable) onConnectHealth()
+                                    else vm.refreshHealthConnect(showFeedbackBanner = true)
+                                },
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                            ) {
+                                Text(if (healthSummary.hasPermissions) "Sync" else "Verbinden", style = MaterialTheme.typography.labelLarge)
+                            }
                         }
                     }
 
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         McSlot(modifier = Modifier.weight(1f)) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text("KÖRPERFETT", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Waage (Fitdays)", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                                Text(
+                                    healthSummary.latestWeightKg?.let { "${"%.1f".format(it)} kg" } ?: "–",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = OnBgColor
+                                )
+                            }
+                        }
+                        McSlot(modifier = Modifier.weight(1f)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Körperfett", style = MaterialTheme.typography.bodySmall, color = MutedText)
                                 Text(
                                     healthSummary.bodyFatPercent?.let { "${"%.1f".format(it)} %" } ?: "–",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = AccentBlue
-                                )
-                            }
-                        }
-                        McSlot(modifier = Modifier.weight(1f)) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text("MAGERMASSE", style = MaterialTheme.typography.labelSmall, color = MutedText)
-                                Text(
-                                    healthSummary.leanBodyMassKg?.let { "${"%.1f".format(it)} kg" } ?: "–",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = AccentAmber
+                                    color = OnBgColor
                                 )
                             }
                         }
@@ -506,23 +551,74 @@ fun TodayDashboardScreen(
 
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         McSlot(modifier = Modifier.weight(1f)) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text("KNOCHENMASSE", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Magermasse", style = MaterialTheme.typography.bodySmall, color = MutedText)
                                 Text(
-                                    healthSummary.boneMassKg?.let { "${"%.1f".format(it)} kg" } ?: "–",
+                                    healthSummary.leanBodyMassKg?.let { "${"%.1f".format(it)} kg" } ?: "–",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = AccentBlue
+                                    color = OnBgColor
                                 )
                             }
                         }
                         McSlot(modifier = Modifier.weight(1f)) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text("GRUNDUMSATZ", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Knochen / BMI", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                                val boneStr = healthSummary.boneMassKg?.let { "${"%.1f".format(it)} kg" } ?: "–"
+                                val bmiStr = healthSummary.bmi?.let { " · ${"%.1f".format(it)}" }.orEmpty()
+                                Text(
+                                    "$boneStr$bmiStr",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = OnBgColor
+                                )
+                            }
+                        }
+                    }
+
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        McSlot(modifier = Modifier.weight(1f)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Grundumsatz", style = MaterialTheme.typography.bodySmall, color = MutedText)
                                 Text(
                                     healthSummary.basalMetabolicRateKcal?.let { "${it.toDouble().roundToInt()} kcal" } ?: "–",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = OnBgColor
                                 )
+                            }
+                        }
+                        McSlot(modifier = Modifier.weight(1f)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Körperwasser / Aktiv", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                                val waterBodyStr = healthSummary.bodyWaterMassKg?.let { "${"%.1f".format(it)} kg" }
+                                Text(
+                                    waterBodyStr ?: "${healthSummary.activeCaloriesKcal} kcal",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = OnBgColor
+                                )
+                            }
+                        }
+                    }
+
+                    if (healthSummary.lastSleepHours != null || healthSummary.latestHeartRateBpm != null) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            McSlot(modifier = Modifier.weight(1f)) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Schlaf", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                                    Text(
+                                        healthSummary.lastSleepHours?.let { "${"%.1f".format(it)} Std." } ?: "–",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = OnBgColor
+                                    )
+                                }
+                            }
+                            McSlot(modifier = Modifier.weight(1f)) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Letzter Puls", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                                    Text(
+                                        healthSummary.latestHeartRateBpm?.let { "$it bpm" } ?: "–",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = OnBgColor
+                                    )
+                                }
                             }
                         }
                     }

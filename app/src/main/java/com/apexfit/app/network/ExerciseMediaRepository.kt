@@ -43,9 +43,9 @@ private data class FreeDbExercise(
     val images: List<String>
 )
 
-private data class ExactMappingRule(
+private data class StrictExactRule(
     val matches: (rawName: String, muscleLower: String) -> Boolean,
-    val candidateIds: List<String>
+    val exactDbId: String
 )
 
 object ExerciseMediaRepository {
@@ -53,7 +53,8 @@ object ExerciseMediaRepository {
         "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json"
     private const val IMAGE_BASE_URL =
         "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/"
-    private const val PREFS_OVERRIDES = "apex_exercise_photo_overrides_v411"
+    private const val PREFS_OVERRIDES = "apex_exercise_photo_overrides_strict_v415"
+    private const val OVERRIDE_NONE_TOKEN = "__NONE__"
 
     private val normRegex = Regex("[^a-z0-9]")
 
@@ -76,7 +77,7 @@ object ExerciseMediaRepository {
         override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
     }
 
-    private val matchCache = mutableMapOf<String, FreeDbExercise>()
+    private val matchCache = mutableMapOf<String, FreeDbExercise?>()
 
     private val _overrideRevision = MutableStateFlow(0)
     val overrideRevision: StateFlow<Int> = _overrideRevision.asStateFlow()
@@ -101,6 +102,10 @@ object ExerciseMediaRepository {
         _overrideRevision.value = _overrideRevision.value + 1
     }
 
+    fun disablePhotoForExercise(context: Context, exerciseName: String) {
+        saveUserPhotoOverride(context, exerciseName, OVERRIDE_NONE_TOKEN)
+    }
+
     fun clearUserPhotoOverride(context: Context, exerciseName: String) {
         context.getSharedPreferences(PREFS_OVERRIDES, Context.MODE_PRIVATE)
             .edit()
@@ -110,422 +115,346 @@ object ExerciseMediaRepository {
         _overrideRevision.value = _overrideRevision.value + 1
     }
 
-    // Kollisionsfreie 1:1-Zuordnung (spezifische Isolationen & Sonderfaelle ZUERST!)
-    private val exactRules: List<ExactMappingRule> = listOf(
-        // ==================== 1. BIZEPS & UNTERARM (vor Brust, wegen "Schraegbank-Curls"!) ====================
-        ExactMappingRule(
+    private val strictRules: List<StrictExactRule> = listOf(
+        // --- BIZEPS & UNTERARM ---
+        StrictExactRule(
             matches = { n, _ -> (n.contains("unterarm") || n.contains("handgelenk") || n.contains("wrist")) && (n.contains("reverse") || n.contains("strecken") || n.contains("down")) },
-            candidateIds = listOf("Palms-Down_Dumbbell_Wrist_Curl_Over_A_Bench", "Palms-Down_Wrist_Curl_Over_A_Bench")
+            exactDbId = "Palms-Down_Dumbbell_Wrist_Curl_Over_A_Bench"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> n.contains("unterarm") || n.contains("handgelenk") || n.contains("wrist") },
-            candidateIds = listOf("Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench", "Palms-Up_Barbell_Wrist_Curl_Over_A_Bench")
+            exactDbId = "Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> n.contains("farmer") },
-            candidateIds = listOf("Farmers_Walk")
+            exactDbId = "Farmers_Walk"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> n.contains("reverse curl") || n.contains("reverse-curl") },
-            candidateIds = listOf("Reverse_Barbell_Curl", "Standing_Dumbbell_Reverse_Curl")
+            exactDbId = "Reverse_Barbell_Curl"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> n.contains("hammer") && (n.contains("kabel") || n.contains("seil") || n.contains("cable")) },
-            candidateIds = listOf("Cable_Hammer_Curls_-_Rope_Attachment", "Hammer_Curls")
+            exactDbId = "Cable_Hammer_Curls_-_Rope_Attachment"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("hammer") },
-            candidateIds = listOf("Hammer_Curls", "Alternate_Hammer_Curl")
+        StrictExactRule(
+            matches = { n, _ -> n.contains("hammer") && (n.contains("kurzhantel") || n.contains("kh") || n.contains("dumbbell")) },
+            exactDbId = "Hammer_Curls"
         ),
-        ExactMappingRule(
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("preacher") || n.contains("scott")) && n.contains("maschine") },
+            exactDbId = "Machine_Preacher_Curls"
+        ),
+        StrictExactRule(
             matches = { n, _ -> n.contains("preacher") || n.contains("scott") },
-            candidateIds = listOf("Preacher_Curl", "Machine_Preacher_Curls", "One_Arm_Dumbbell_Preacher_Curl")
+            exactDbId = "Preacher_Curl"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> n.contains("konzentrations") || n.contains("concentration") },
-            candidateIds = listOf("Concentration_Curls", "Dumbbell_Bicep_Curl")
+            exactDbId = "Concentration_Curls"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("schräg") || n.contains("schraeg") || n.contains("incline") || n.contains("recline") || n.contains("sigma")) && (n.contains("curl") || n.contains("bizeps")) },
-            candidateIds = listOf("Alternate_Incline_Dumbbell_Curl", "Incline_Dumbbell_Curl", "Dumbbell_Bicep_Curl")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("schrägbank") || n.contains("incline")) && (n.contains("curl") || n.contains("bizeps")) && (n.contains("kurzhantel") || n.contains("kh") || n.contains("dumbbell")) },
+            exactDbId = "Alternate_Incline_Dumbbell_Curl"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("bayesian") || n.contains("kabel") || n.contains("cable")) && (n.contains("curl") || n.contains("bizeps")) && !n.contains("bein") && !n.contains("leg") },
-            candidateIds = listOf("Standing_Biceps_Cable_Curl", "Overhead_Cable_Curl", "Cable_Hammer_Curls_-_Rope_Attachment")
-        ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> (n.contains("sz") || n.contains("ez")) && (n.contains("curl") || n.contains("bizeps")) },
-            candidateIds = listOf("EZ-Bar_Curl", "Barbell_Curl")
+            exactDbId = "EZ-Bar_Curl"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> (n.contains("langhantel") || n.contains("barbell")) && (n.contains("curl") || n.contains("bizeps")) },
-            candidateIds = listOf("Barbell_Curl", "EZ-Bar_Curl")
+            exactDbId = "Barbell_Curl"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("curl") || n.contains("bizeps")) && !n.contains("bein") && !n.contains("leg") },
-            candidateIds = listOf("Dumbbell_Bicep_Curl", "Dumbbell_Alternate_Bicep_Curl", "Barbell_Curl")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("kurzhantel") || n.contains("dumbbell")) && (n.contains("curl") || n.contains("bizeps")) && !n.contains("bein") && !n.contains("leg") },
+            exactDbId = "Dumbbell_Bicep_Curl"
         ),
 
-        // ==================== 2. TRIZEPS (vor Brust, wegen Engem Bankdruecken & Dips) ====================
-        ExactMappingRule(
+        // --- TRIZEPS ---
+        StrictExactRule(
             matches = { n, _ -> (n.contains("eng") || n.contains("close")) && (n.contains("bankdrück") || n.contains("bench")) },
-            candidateIds = listOf("Close-Grip_Barbell_Bench_Press", "Barbell_Bench_Press_-_Medium_Grip")
+            exactDbId = "Close-Grip_Barbell_Bench_Press"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> n.contains("french press") || n.contains("skullcrusher") || n.contains("stirndrück") },
-            candidateIds = listOf("EZ-Bar_Skullcrusher", "Lying_Triceps_Press")
+            exactDbId = "EZ-Bar_Skullcrusher"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("overhead") || n.contains("überkopf") || n.contains("ueberkopf") || n.contains("katana")) && (n.contains("trizeps") || n.contains("tricep") || n.contains("extension")) && (n.contains("kabel") || n.contains("seil") || n.contains("cable")) },
-            candidateIds = listOf("Cable_Rope_Overhead_Triceps_Extension", "Standing_Dumbbell_Triceps_Extension")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("overhead") || n.contains("überkopf") || n.contains("ueberkopf")) && (n.contains("trizeps") || n.contains("tricep") || n.contains("extension")) && (n.contains("kabel") || n.contains("seil") || n.contains("cable")) },
+            exactDbId = "Cable_Rope_Overhead_Triceps_Extension"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("overhead") || n.contains("überkopf") || n.contains("ueberkopf")) && (n.contains("trizeps") || n.contains("tricep") || n.contains("extension")) },
-            candidateIds = listOf("Standing_Dumbbell_Triceps_Extension", "Seated_Triceps_Press", "Cable_Rope_Overhead_Triceps_Extension")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("overhead") || n.contains("überkopf") || n.contains("ueberkopf")) && (n.contains("trizeps") || n.contains("tricep") || n.contains("extension")) && (n.contains("kurzhantel") || n.contains("kh") || n.contains("dumbbell")) },
+            exactDbId = "Standing_Dumbbell_Triceps_Extension"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> (n.contains("pushdown") || n.contains("trizepsdrück") || n.contains("trizeps-drück")) && (n.contains("seil") || n.contains("rope")) },
-            candidateIds = listOf("Triceps_Pushdown_-_Rope_Attachment", "Triceps_Pushdown")
+            exactDbId = "Triceps_Pushdown_-_Rope_Attachment"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("pushdown") || n.contains("trizepsdrück") || n.contains("trizeps-drück") || n.contains("triceps pushdown") },
-            candidateIds = listOf("Triceps_Pushdown", "Triceps_Pushdown_-_V-Bar_Attachment", "Triceps_Pushdown_-_Rope_Attachment")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("pushdown") || n.contains("trizepsdrück") || n.contains("trizeps-drück")) && (n.contains("stange") || n.contains("v-griff") || n.contains("kabel")) },
+            exactDbId = "Triceps_Pushdown"
         ),
-        ExactMappingRule(
-            matches = { n, m -> n.contains("kickback") && !n.contains("glute") && !n.contains("po") && !m.contains("glute") },
-            candidateIds = listOf("Tricep_Dumbbell_Kickback", "Cable_One_Arm_Tricep_Extension")
+        StrictExactRule(
+            matches = { n, m -> n.contains("kickback") && (n.contains("kurzhantel") || n.contains("kh") || n.contains("dumbbell")) && !m.contains("glute") },
+            exactDbId = "Tricep_Dumbbell_Kickback"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, m -> n.contains("dip") && (m.contains("brust") || n.contains("brust") || n.contains("chest")) },
-            candidateIds = listOf("Dips_-_Chest_Version", "Dips_-_Triceps_Version")
+            exactDbId = "Dips_-_Chest_Version"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("dip") },
-            candidateIds = listOf("Dips_-_Triceps_Version", "Dips_-_Chest_Version", "Bench_Dips")
+        StrictExactRule(
+            matches = { n, _ -> n.contains("dip") && !n.contains("bench") && !n.contains("bank") },
+            exactDbId = "Dips_-_Triceps_Version"
         ),
 
-        // ==================== 3. HINTERE SCHULTER (vor Brust-Butterfly / Flys!) ====================
-        ExactMappingRule(
+        // --- HINTERE SCHULTER ---
+        StrictExactRule(
             matches = { n, _ -> n.contains("face pull") || n.contains("facepull") },
-            candidateIds = listOf("Face_Pull", "Cable_Rear_Delt_Fly")
+            exactDbId = "Face_Pull"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("reverse butterfly") || n.contains("reverse pec") || ((n.contains("reverse fly") || n.contains("rear delt")) && n.contains("maschine")) },
-            candidateIds = listOf("Reverse_Machine_Flyes", "Seated_Bent-Over_Rear_Delt_Raise")
+        StrictExactRule(
+            matches = { n, _ -> n.contains("reverse butterfly") || n.contains("reverse pec") },
+            exactDbId = "Reverse_Machine_Flyes"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("reverse fly") || n.contains("rear delt")) && (n.contains("kabel") || n.contains("cable")) },
-            candidateIds = listOf("Cable_Rear_Delt_Fly", "Reverse_Machine_Flyes")
-        ),
-        ExactMappingRule(
-            matches = { n, m -> (n.contains("vorgebeugt") && n.contains("seitheben")) || n.contains("reverse fly") || n.contains("rear delt") || (m.contains("hintere schulter") && (n.contains("fly") || n.contains("butterfly") || n.contains("seitheben"))) },
-            candidateIds = listOf("Seated_Bent-Over_Rear_Delt_Raise", "Reverse_Machine_Flyes", "Face_Pull")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("vorgebeugt") && n.contains("seitheben")) || n.contains("rear delt") },
+            exactDbId = "Seated_Bent-Over_Rear_Delt_Raise"
         ),
 
-        // ==================== 4. BRUST ====================
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("schräg") || n.contains("schraeg") || n.contains("incline")) && (n.contains("fly") || n.contains("fliegend")) },
-            candidateIds = listOf("Incline_Dumbbell_Flyes", "Incline_Cable_Flye", "Dumbbell_Flyes")
+        // --- BRUST ---
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("schräg") || n.contains("incline")) && (n.contains("fly") || n.contains("fliegend")) && (n.contains("kurzhantel") || n.contains("kh")) },
+            exactDbId = "Incline_Dumbbell_Flyes"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("schräg") || n.contains("schraeg") || n.contains("incline")) && (n.contains("multipresse") || n.contains("smith")) },
-            candidateIds = listOf("Smith_Machine_Incline_Bench_Press", "Barbell_Incline_Bench_Press_-_Medium_Grip", "Incline_Dumbbell_Press")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("schräg") || n.contains("incline")) && (n.contains("multipresse") || n.contains("smith")) },
+            exactDbId = "Smith_Machine_Incline_Bench_Press"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("schräg") || n.contains("schraeg") || n.contains("incline")) && (n.contains("langhantel") || n.contains("barbell") || n.contains(" lh")) },
-            candidateIds = listOf("Barbell_Incline_Bench_Press_-_Medium_Grip", "Incline_Dumbbell_Press")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("schräg") || n.contains("incline")) && (n.contains("langhantel") || n.contains("barbell")) },
+            exactDbId = "Barbell_Incline_Bench_Press_-_Medium_Grip"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("schräg") || n.contains("schraeg") || n.contains("incline")) && n.contains("maschine") },
-            candidateIds = listOf("Leverage_Incline_Chest_Press", "Incline_Dumbbell_Press")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("schräg") || n.contains("incline")) && (n.contains("kurzhantel") || n.contains("kh") || n.contains("dumbbell")) && (n.contains("bank") || n.contains("press") || n.contains("drück")) },
+            exactDbId = "Incline_Dumbbell_Press"
         ),
-        ExactMappingRule(
-            matches = { n, m -> (n.contains("schräg") || n.contains("schraeg") || n.contains("incline")) && (n.contains("bank") || n.contains("press") || n.contains("drück") || m.contains("brust")) },
-            candidateIds = listOf("Incline_Dumbbell_Press", "Barbell_Incline_Bench_Press_-_Medium_Grip")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("flachbank") || n.contains("bankdrück") || n.contains("bench press")) && (n.contains("kurzhantel") || n.contains("kh") || n.contains("dumbbell")) },
+            exactDbId = "Dumbbell_Bench_Press"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("negativ") || n.contains("decline")) && (n.contains("bank") || n.contains("press") || n.contains("drück")) },
-            candidateIds = listOf("Decline_Barbell_Bench_Press", "Decline_Dumbbell_Bench_Press", "Barbell_Bench_Press_-_Medium_Grip")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("flachbank") || n.contains("bankdrück") || n.contains("bench press")) && !n.contains("maschine") },
+            exactDbId = "Barbell_Bench_Press_-_Medium_Grip"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("flachbank") || n.contains("bankdrück") || n.contains("bench press")) && (n.contains("kurzhantel") || n.contains(" kh") || n.contains("dumbbell")) },
-            candidateIds = listOf("Dumbbell_Bench_Press", "Barbell_Bench_Press_-_Medium_Grip")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("brustpresse") || n.contains("chest press")) && n.contains("maschine") },
+            exactDbId = "Machine_Bench_Press"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("flachbank") || n.contains("bankdrück") || n.contains("bench press") },
-            candidateIds = listOf("Barbell_Bench_Press_-_Medium_Grip", "Dumbbell_Bench_Press")
+        StrictExactRule(
+            matches = { n, _ -> n.contains("butterfly") && !n.contains("reverse") },
+            exactDbId = "Butterfly"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("brustpresse") || n.contains("chest press") },
-            candidateIds = listOf("Machine_Bench_Press", "Leverage_Chest_Press", "Dumbbell_Bench_Press")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("crossover") || (n.contains("fly") && n.contains("kabel"))) && !n.contains("reverse") },
+            exactDbId = "Cable_Crossover"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("butterfly") || n.contains("pec deck") },
-            candidateIds = listOf("Butterfly", "Cable_Crossover", "Dumbbell_Flyes")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("fliegend") || n.contains("fly")) && (n.contains("kurzhantel") || n.contains("kh")) && !n.contains("reverse") },
+            exactDbId = "Dumbbell_Flyes"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("fly") || n.contains("fliegend") || n.contains("crossover")) && (n.contains("kabel") || n.contains("cable")) },
-            candidateIds = listOf("Cable_Crossover", "Flat_Bench_Cable_Flyes", "Butterfly")
-        ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("fly") || n.contains("fliegend") },
-            candidateIds = listOf("Dumbbell_Flyes", "Cable_Crossover", "Butterfly")
-        ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> n.contains("liegestütz") || n.contains("pushup") || n.contains("push-up") },
-            candidateIds = listOf("Pushups", "Push-Ups_-_Close_Triceps_Position")
+            exactDbId = "Pushups"
         ),
 
-        // ==================== 5. LATISSIMUS & RUECKEN ====================
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("latzug") || n.contains("pulldown")) && (n.contains("untergriff") || n.contains("underhand") || n.contains("supin")) },
-            candidateIds = listOf("Underhand_Cable_Pulldowns", "Close-Grip_Front_Lat_Pulldown")
+        // --- LATISSIMUS & RÜCKEN ---
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("latzug") || n.contains("pulldown")) && (n.contains("untergriff") || n.contains("underhand")) },
+            exactDbId = "Underhand_Cable_Pulldowns"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("latzug") || n.contains("pulldown")) && (n.contains("eng") || n.contains("close") || n.contains("v-griff") || n.contains("neutral") || n.contains("parallel")) },
-            candidateIds = listOf("Close-Grip_Front_Lat_Pulldown", "Underhand_Cable_Pulldowns", "Wide-Grip_Lat_Pulldown")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("latzug") || n.contains("pulldown")) && (n.contains("eng") || n.contains("close") || n.contains("v-griff") || n.contains("neutral")) },
+            exactDbId = "Close-Grip_Front_Lat_Pulldown"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("latzug") || n.contains("pulldown")) && (n.contains("gestreckt") || n.contains("straight-arm") || n.contains("überzüg")) },
-            candidateIds = listOf("Straight-Arm_Pulldown", "Straight-Arm_Dumbbell_Pullover")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("latzug") || n.contains("pulldown")) && (n.contains("breit") || n.contains("wide")) },
+            exactDbId = "Wide-Grip_Lat_Pulldown"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("latzug") || n.contains("pulldown") },
-            candidateIds = listOf("Wide-Grip_Lat_Pulldown", "Full_Range-Of-Motion_Lat_Pulldown", "Close-Grip_Front_Lat_Pulldown")
+        StrictExactRule(
+            matches = { n, _ -> n.contains("chin-up") || n.contains("chin up") || (n.contains("klimmz") && n.contains("untergriff")) },
+            exactDbId = "Chin-Up"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("chin-up") || n.contains("chin up") || (n.contains("klimmz") && (n.contains("untergriff") || n.contains("eng"))) },
-            candidateIds = listOf("Chin-Up", "Pullups")
-        ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> n.contains("klimmz") || n.contains("pullup") || n.contains("pull-up") },
-            candidateIds = listOf("Pullups", "Wide-Grip_Rear_Pull-Up", "Chin-Up")
+            exactDbId = "Pullups"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("überzüg") || n.contains("pullover")) && (n.contains("kabel") || n.contains("cable")) },
-            candidateIds = listOf("Straight-Arm_Pulldown", "Bent-Arm_Dumbbell_Pullover")
-        ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("überzüg") || n.contains("pullover") },
-            candidateIds = listOf("Bent-Arm_Dumbbell_Pullover", "Straight-Arm_Dumbbell_Pullover")
-        ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> n.contains("t-bar") },
-            candidateIds = listOf("T-Bar_Row_with_Handle", "Lying_T-Bar_Row", "Bent_Over_Barbell_Row")
+            exactDbId = "T-Bar_Row_with_Handle"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("rudern") || n.contains("row")) && (n.contains("aufrecht") || n.contains("upright")) },
-            candidateIds = listOf("Upright_Barbell_Row", "Upright_Cable_Row")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("rudern") || n.contains("row")) && n.contains("einarm") && (n.contains("kurzhantel") || n.contains("kh")) },
+            exactDbId = "One-Arm_Dumbbell_Row"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("rudern") || n.contains("row")) && (n.contains("einarm") || n.contains("one-arm") || n.contains("one arm")) },
-            candidateIds = listOf("One-Arm_Dumbbell_Row", "Bent_Over_Two-Dumbbell_Row")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("rudern") || n.contains("row")) && (n.contains("vorgebeugt") || n.contains("langhantel")) && !n.contains("kurzhantel") && !n.contains("maschine") },
+            exactDbId = "Bent_Over_Barbell_Row"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("rudern") || n.contains("row")) && (n.contains("kurzhantel") || n.contains(" kh") || n.contains("dumbbell")) },
-            candidateIds = listOf("Bent_Over_Two-Dumbbell_Row", "One-Arm_Dumbbell_Row", "Dumbbell_Incline_Row")
+        StrictExactRule(
+            matches = { n, _ -> n.contains("sitzendes rudern") && (n.contains("kabel") || n.contains("eng")) },
+            exactDbId = "Seated_Cable_Rows"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("rudern") || n.contains("row")) && (n.contains("brustgestütz") || n.contains("maschine") || n.contains("chest supported") || n.contains("seal")) },
-            candidateIds = listOf("Leverage_Iso_Row", "Lying_T-Bar_Row", "Seated_Cable_Rows")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("shrug") || n.contains("nacken")) && (n.contains("kurzhantel") || n.contains("kh")) },
+            exactDbId = "Dumbbell_Shrug"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("rudern") || n.contains("row")) && (n.contains("vorgebeugt") || n.contains("langhantel") || n.contains("barbell") || n.contains("bent over") || n.contains("pendlay")) },
-            candidateIds = listOf("Bent_Over_Barbell_Row", "Reverse_Grip_Bent-Over_Rows", "Bent_Over_Two-Dumbbell_Row")
-        ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("rudern") || n.contains("row") },
-            candidateIds = listOf("Seated_Cable_Rows", "Elevated_Cable_Rows", "Leverage_Iso_Row")
-        ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("shrug") || n.contains("nacken")) && (n.contains("langhantel") || n.contains("barbell")) },
-            candidateIds = listOf("Barbell_Shrug", "Dumbbell_Shrug")
-        ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("shrug") || n.contains("kelso") || n.contains("nackenzieh") },
-            candidateIds = listOf("Dumbbell_Shrug", "Barbell_Shrug")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("shrug") || n.contains("nacken")) && (n.contains("langhantel") || n.contains("lh")) },
+            exactDbId = "Barbell_Shrug"
         ),
 
-        // ==================== 6. SCHULTERN (SEITE & VORNE) ====================
-        ExactMappingRule(
+        // --- SCHULTERN ---
+        StrictExactRule(
             matches = { n, _ -> (n.contains("seitheben") || n.contains("lateral raise")) && (n.contains("kabel") || n.contains("cable")) },
-            candidateIds = listOf("Cable_Seated_Lateral_Raise", "Side_Lateral_Raise")
+            exactDbId = "Cable_Seated_Lateral_Raise"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("seitheben") || n.contains("lateral raise") },
-            candidateIds = listOf("Side_Lateral_Raise", "Seated_Side_Lateral_Raise")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("seitheben") || n.contains("lateral raise")) && (n.contains("kurzhantel") || n.contains("kh") || n.contains("dumbbell")) },
+            exactDbId = "Side_Lateral_Raise"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> n.contains("arnold") },
-            candidateIds = listOf("Arnold_Dumbbell_Press", "Dumbbell_Shoulder_Press")
+            exactDbId = "Arnold_Dumbbell_Press"
         ),
-        ExactMappingRule(
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("frontheben") || n.contains("front raise")) && (n.contains("kabel") || n.contains("cable")) },
+            exactDbId = "Front_Cable_Raise"
+        ),
+        StrictExactRule(
             matches = { n, _ -> n.contains("frontheben") || n.contains("front raise") },
-            candidateIds = listOf("Front_Dumbbell_Raise", "Front_Cable_Raise")
+            exactDbId = "Front_Dumbbell_Raise"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> (n.contains("schulterdrück") || n.contains("schulterpresse") || n.contains("shoulder press")) && n.contains("maschine") },
-            candidateIds = listOf("Machine_Shoulder_Military_Press", "Leverage_Shoulder_Press", "Dumbbell_Shoulder_Press")
+            exactDbId = "Machine_Shoulder_Military_Press"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("schulterdrück") || n.contains("overhead press") || n.contains("military")) && (n.contains("langhantel") || n.contains("barbell") || n.contains("military")) },
-            candidateIds = listOf("Standing_Military_Press", "Barbell_Shoulder_Press", "Dumbbell_Shoulder_Press")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("schulterdrück") || n.contains("overhead press") || n.contains("military")) && (n.contains("langhantel") || n.contains("military")) },
+            exactDbId = "Standing_Military_Press"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("schulterdrück") || n.contains("schulterpresse") || n.contains("shoulder press") || n.contains("overhead press") },
-            candidateIds = listOf("Dumbbell_Shoulder_Press", "Seated_Dumbbell_Press", "Machine_Shoulder_Military_Press")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("schulterdrück") || n.contains("shoulder press")) && (n.contains("kurzhantel") || n.contains("kh") || n.contains("dumbbell")) },
+            exactDbId = "Dumbbell_Shoulder_Press"
         ),
 
-        // ==================== 7. WADEN (vor Beinpresse!) ====================
-        ExactMappingRule(
+        // --- BEINE, GLUTES & WADEN ---
+        StrictExactRule(
             matches = { n, _ -> (n.contains("waden") || n.contains("calf")) && n.contains("sitzend") },
-            candidateIds = listOf("Seated_Calf_Raise", "Standing_Calf_Raises")
+            exactDbId = "Seated_Calf_Raise"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> (n.contains("waden") || n.contains("calf")) && (n.contains("beinpresse") || n.contains("leg press")) },
-            candidateIds = listOf("Calf_Press_On_The_Leg_Press_Machine", "Standing_Calf_Raises")
+            exactDbId = "Calf_Press_On_The_Leg_Press_Machine"
         ),
-        ExactMappingRule(
-            matches = { n, m -> n.contains("waden") || n.contains("calf") || m.contains("waden") },
-            candidateIds = listOf("Standing_Calf_Raises", "Seated_Calf_Raise")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("waden") || n.contains("calf")) && n.contains("stehend") },
+            exactDbId = "Standing_Calf_Raises"
         ),
-
-        // ==================== 8. BEINE & GLUTES ====================
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> n.contains("beinstrecker") || n.contains("leg extension") },
-            candidateIds = listOf("Leg_Extensions")
+            exactDbId = "Leg_Extensions"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("beinpresse") || n.contains("leg press") },
-            candidateIds = listOf("Leg_Press")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("beinpresse") || n.contains("leg press")) && !n.contains("waden") },
+            exactDbId = "Leg_Press"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("hack squat") || n.contains("pendulum") || n.contains("hackenschmidt") },
-            candidateIds = listOf("Hack_Squat", "Barbell_Full_Squat")
+        StrictExactRule(
+            matches = { n, _ -> n.contains("hack squat") || n.contains("hackenschmidt") },
+            exactDbId = "Hack_Squat"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> n.contains("bulgarian") || n.contains("split squat") },
-            candidateIds = listOf("Split_Squat_with_Dumbbells", "Dumbbell_Lunges")
+            exactDbId = "Split_Squat_with_Dumbbells"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("ausfallschritt") || n.contains("lunge") },
-            candidateIds = listOf("Dumbbell_Lunges", "Barbell_Lunge")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("ausfallschritt") || n.contains("lunge")) && (n.contains("kurzhantel") || n.contains("kh")) },
+            exactDbId = "Dumbbell_Lunges"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> n.contains("goblet") },
-            candidateIds = listOf("Goblet_Squat", "Dumbbell_Squat")
+            exactDbId = "Goblet_Squat"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> n.contains("frontkniebeug") || n.contains("front squat") },
-            candidateIds = listOf("Front_Barbell_Squat", "Barbell_Full_Squat")
+            exactDbId = "Front_Barbell_Squat"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("smith") && (n.contains("kniebeug") || n.contains("squat")) },
-            candidateIds = listOf("Smith_Machine_Squat", "Barbell_Full_Squat")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("kniebeug") || n.contains("squat")) && (n.contains("langhantel") || n.contains("barbell")) && !n.contains("split") && !n.contains("front") },
+            exactDbId = "Barbell_Full_Squat"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("kniebeug") || n.contains("squat") },
-            candidateIds = listOf("Barbell_Full_Squat", "Barbell_Squat")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("rumänisch") || n.contains("rdl")) && (n.contains("kurzhantel") || n.contains("kh") || n.contains("dumbbell")) },
+            exactDbId = "Romanian_Deadlift_with_Dumbbells"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> (n.contains("rumänisch") || n.contains("rumaenisch") || n.contains("rdl")) && (n.contains("kurzhantel") || n.contains(" kh") || n.contains("dumbbell")) },
-            candidateIds = listOf("Romanian_Deadlift_with_Dumbbells", "Stiff-Legged_Dumbbell_Deadlift", "Romanian_Deadlift")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("rumänisch") || n.contains("rdl")) && (n.contains("langhantel") || n.contains("barbell")) },
+            exactDbId = "Romanian_Deadlift"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("rumänisch") || n.contains("rumaenisch") || n.contains("rdl") },
-            candidateIds = listOf("Romanian_Deadlift", "Stiff-Legged_Barbell_Deadlift")
+        StrictExactRule(
+            matches = { n, _ -> n.contains("gestreckten beinen") || n.contains("stiff-leg") },
+            exactDbId = "Stiff-Legged_Barbell_Deadlift"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("gestreckten beinen") || n.contains("stiff-leg") || n.contains("stiff leg") },
-            candidateIds = listOf("Stiff-Legged_Barbell_Deadlift", "Romanian_Deadlift")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("kreuzheben") || n.contains("deadlift")) && (n.contains("langhantel") || n.contains("barbell")) && !n.contains("rumänisch") },
+            exactDbId = "Barbell_Deadlift"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("sumo") && (n.contains("kreuzheben") || n.contains("deadlift")) },
-            candidateIds = listOf("Sumo_Deadlift", "Barbell_Deadlift")
-        ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("kreuzheben") || n.contains("deadlift") },
-            candidateIds = listOf("Barbell_Deadlift", "Romanian_Deadlift")
-        ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> n.contains("good morning") },
-            candidateIds = listOf("Good_Morning")
+            exactDbId = "Good_Morning"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> (n.contains("beinbeug") || n.contains("leg curl")) && n.contains("liegend") },
-            candidateIds = listOf("Lying_Leg_Curls", "Seated_Leg_Curl")
+            exactDbId = "Lying_Leg_Curls"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("beinbeug") || n.contains("leg curl") },
-            candidateIds = listOf("Seated_Leg_Curl", "Lying_Leg_Curls")
+        StrictExactRule(
+            matches = { n, _ -> (n.contains("beinbeug") || n.contains("leg curl")) && n.contains("sitzend") },
+            exactDbId = "Seated_Leg_Curl"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("hip thrust") || n.contains("glute bridge") },
-            candidateIds = listOf("Barbell_Hip_Thrust", "Barbell_Glute_Bridge", "Butt_Lift_Bridge")
+        StrictExactRule(
+            matches = { n, _ -> n.contains("hip thrust") },
+            exactDbId = "Barbell_Hip_Thrust"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("hyperextension") || n.contains("back extension") || n.contains("rückenstrecker") },
-            candidateIds = listOf("Hyperextensions_Back_Extensions", "Hyperextensions_With_No_Hyperextension_Bench")
+        StrictExactRule(
+            matches = { n, _ -> n.contains("glute bridge") },
+            exactDbId = "Barbell_Glute_Bridge"
         ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("glute kickback") || (n.contains("kickback") && (n.contains("po") || n.contains("glute"))) },
-            candidateIds = listOf("Glute_Kickback", "One-Legged_Cable_Kickback")
+        StrictExactRule(
+            matches = { n, _ -> n.contains("hyperextension") || n.contains("rückenstrecker") },
+            exactDbId = "Hyperextensions_Back_Extensions"
         ),
-        ExactMappingRule(
-            matches = { n, m -> n.contains("addukt") || m.contains("addukt") },
-            candidateIds = listOf("Thigh_Adductor")
+        StrictExactRule(
+            matches = { n, _ -> n.contains("addukt") },
+            exactDbId = "Thigh_Adductor"
         ),
-        ExactMappingRule(
-            matches = { n, m -> n.contains("abdukt") || m.contains("abdukt") },
-            candidateIds = listOf("Thigh_Abductor")
+        StrictExactRule(
+            matches = { n, _ -> n.contains("abdukt") },
+            exactDbId = "Thigh_Abductor"
         ),
 
-        // ==================== 9. BAUCH / CORE ====================
-        ExactMappingRule(
+        // --- BAUCH ---
+        StrictExactRule(
             matches = { n, _ -> (n.contains("crunch") || n.contains("bauch")) && (n.contains("kabel") || n.contains("cable")) },
-            candidateIds = listOf("Cable_Crunch", "Ab_Crunch_Machine")
+            exactDbId = "Cable_Crunch"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> n.contains("beinheben") || n.contains("leg raise") },
-            candidateIds = listOf("Hanging_Leg_Raise", "Flat_Bench_Lying_Leg_Raise")
+            exactDbId = "Hanging_Leg_Raise"
         ),
-        ExactMappingRule(
+        StrictExactRule(
             matches = { n, _ -> n.contains("plank") || n.contains("unterarmstütz") },
-            candidateIds = listOf("Plank")
-        ),
-        ExactMappingRule(
-            matches = { n, _ -> n.contains("crunch") || n.contains("sit-up") || n.contains("situp") || n.contains("bauch") },
-            candidateIds = listOf("Ab_Crunch_Machine", "Crunches")
+            exactDbId = "Plank"
         )
-    )
-
-    private val visualTypeFallbackIds: Map<String, List<String>> = mapOf(
-        "INCLINE_PRESS" to listOf("Incline_Dumbbell_Press", "Barbell_Incline_Bench_Press_-_Medium_Grip"),
-        "FLAT_PRESS" to listOf("Barbell_Bench_Press_-_Medium_Grip", "Dumbbell_Bench_Press"),
-        "PRESS" to listOf("Barbell_Bench_Press_-_Medium_Grip", "Dumbbell_Bench_Press"),
-        "FLY" to listOf("Butterfly", "Cable_Crossover", "Dumbbell_Flyes"),
-        "PULL_VERT" to listOf("Wide-Grip_Lat_Pulldown", "Close-Grip_Front_Lat_Pulldown"),
-        "ROW" to listOf("Seated_Cable_Rows", "Bent_Over_Barbell_Row"),
-        "SHRUG" to listOf("Dumbbell_Shrug", "Barbell_Shrug"),
-        "REAR_DELT" to listOf("Reverse_Machine_Flyes", "Seated_Bent-Over_Rear_Delt_Raise"),
-        "LATERAL" to listOf("Side_Lateral_Raise"),
-        "SHOULDER_PRESS" to listOf("Dumbbell_Shoulder_Press", "Standing_Military_Press"),
-        "SQUAT" to listOf("Barbell_Full_Squat", "Barbell_Squat"),
-        "LUNGE" to listOf("Dumbbell_Lunges", "Split_Squat_with_Dumbbells"),
-        "LEG_EXT" to listOf("Leg_Extensions"),
-        "LEG_CURL" to listOf("Seated_Leg_Curl", "Lying_Leg_Curls"),
-        "HINGE" to listOf("Romanian_Deadlift", "Stiff-Legged_Barbell_Deadlift"),
-        "GLUTE_BRIDGE" to listOf("Barbell_Hip_Thrust", "Barbell_Glute_Bridge"),
-        "HIP" to listOf("Thigh_Adductor", "Thigh_Abductor"),
-        "CALF" to listOf("Standing_Calf_Raises", "Seated_Calf_Raise"),
-        "HAMMER_CURL" to listOf("Hammer_Curls"),
-        "PREACHER_CURL" to listOf("Preacher_Curl"),
-        "FOREARM" to listOf("Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench"),
-        "CURL" to listOf("Dumbbell_Bicep_Curl", "Barbell_Curl"),
-        "OVERHEAD_TRI" to listOf("Cable_Rope_Overhead_Triceps_Extension", "Standing_Dumbbell_Triceps_Extension"),
-        "DIP" to listOf("Dips_-_Triceps_Version"),
-        "TRICEPS" to listOf("Triceps_Pushdown", "Triceps_Pushdown_-_Rope_Attachment"),
-        "CORE" to listOf("Cable_Crunch", "Ab_Crunch_Machine")
     )
 
     suspend fun searchCatalogForPicker(
@@ -550,6 +479,7 @@ object ExerciseMediaRepository {
             "Bizeps" -> setOf("biceps")
             "Trizeps" -> setOf("triceps")
             "Unterarm & Griffkraft" -> setOf("forearms")
+            "Bauch" -> setOf("abdominals")
             else -> emptySet()
         }
 
@@ -588,22 +518,25 @@ object ExerciseMediaRepository {
         muscleGroup: String,
         visualType: String
     ): ExercisePhotoPair? = withContext(Dispatchers.IO) {
+        val userOverrideId = getUserPhotoOverrideId(context, exerciseName)
+        if (userOverrideId == OVERRIDE_NONE_TOKEN) return@withContext null
+
         val db = ensureDatabase(context)
         if (db.isEmpty()) return@withContext null
 
-        val userOverrideId = getUserPhotoOverrideId(context, exerciseName)
-        val cacheKey = "v411|${userOverrideId.orEmpty()}|${exerciseName.lowercase()}|${muscleGroup.lowercase()}|$visualType"
+        val cacheKey = "strict415|${userOverrideId.orEmpty()}|${exerciseName.lowercase()}|${muscleGroup.lowercase()}"
+        val hasCached = synchronized(matchCache) { matchCache.containsKey(cacheKey) }
+        val matched: FreeDbExercise? = if (hasCached) {
+            synchronized(matchCache) { matchCache[cacheKey] }
+        } else {
+            val overrideMatch = userOverrideId?.let { lookupExactId(it) }
+            val chosen = overrideMatch ?: findStrictExactMatch(exerciseName, muscleGroup)
+            synchronized(matchCache) { matchCache[cacheKey] = chosen }
+            chosen
+        }
 
-        val matched = synchronized(matchCache) { matchCache[cacheKey] }
-            ?: run {
-                val overrideMatch = userOverrideId?.let { lookupByCandidateIds(db, listOf(it)) }
-                val chosen = overrideMatch ?: findExactOrBestMatch(db, exerciseName, muscleGroup, visualType)
-                if (chosen != null) {
-                    synchronized(matchCache) { matchCache[cacheKey] = chosen }
-                }
-                chosen
-            }
-            ?: return@withContext null
+        // Entweder exakt richtig oder GAR NICHT (null)!
+        if (matched == null) return@withContext null
 
         val img0 = matched.images.getOrNull(0) ?: return@withContext null
         val img1 = matched.images.getOrNull(1)
@@ -628,9 +561,10 @@ object ExerciseMediaRepository {
                 cleanedOldCache = true
                 runCatching { File(context.cacheDir, "exercise_photos_v1").deleteRecursively() }
                 runCatching { File(context.cacheDir, "exercise_photos_v2").deleteRecursively() }
+                runCatching { File(context.cacheDir, "exercise_photos_v3").deleteRecursively() }
             }
 
-            val cacheFile = File(context.cacheDir, "free_exercise_db_v411.json")
+            val cacheFile = File(context.cacheDir, "free_exercise_db_v415.json")
             var jsonStr: String? = if (cacheFile.exists() && cacheFile.length() > 10_000L) {
                 runCatching { cacheFile.readText() }.getOrNull()
             } else null
@@ -639,7 +573,7 @@ object ExerciseMediaRepository {
                 jsonStr = runCatching {
                     val req = Request.Builder()
                         .url(DB_JSON_URL)
-                        .header("User-Agent", "ApexFitAndroid/4.11")
+                        .header("User-Agent", "ApexFitAndroid/4.15")
                         .build()
                     client.newCall(req).execute().use { resp ->
                         if (resp.isSuccessful) resp.body?.string() else null
@@ -705,7 +639,7 @@ object ExerciseMediaRepository {
     private fun fetchBitmap(context: Context, relativePath: String): Bitmap? {
         memoryCache.get(relativePath)?.let { return it }
 
-        val imgDir = File(context.cacheDir, "exercise_photos_v3").apply { mkdirs() }
+        val imgDir = File(context.cacheDir, "exercise_photos_strict_v415").apply { mkdirs() }
         val safeName = relativePath.replace("/", "_").replace(" ", "_")
         val localFile = File(imgDir, safeName)
 
@@ -715,7 +649,7 @@ object ExerciseMediaRepository {
             val downloaded = runCatching {
                 val req = Request.Builder()
                     .url(IMAGE_BASE_URL + relativePath)
-                    .header("User-Agent", "ApexFitAndroid/4.11")
+                    .header("User-Agent", "ApexFitAndroid/4.15")
                     .build()
                 client.newCall(req).execute().use { resp ->
                     if (resp.isSuccessful) resp.body?.bytes() else null
@@ -743,70 +677,31 @@ object ExerciseMediaRepository {
         }.getOrNull()
     }
 
-    private fun lookupByCandidateIds(
-        db: List<FreeDbExercise>,
-        candidateIds: List<String>
-    ): FreeDbExercise? {
-        for (cid in candidateIds) {
-            val keyNorm = normalize(cid)
-            if (keyNorm.isBlank()) continue
-            cachedDbByIdNorm[keyNorm]?.let { return it }
-            cachedDbByNameNorm[keyNorm]?.let { return it }
-            db.firstOrNull { it.idNorm.startsWith(keyNorm) || it.nameNorm.startsWith(keyNorm) }?.let { return it }
-        }
-        return null
+    private fun lookupExactId(exactId: String): FreeDbExercise? {
+        val keyNorm = normalize(exactId)
+        if (keyNorm.isBlank()) return null
+        return cachedDbByIdNorm[keyNorm] ?: cachedDbByNameNorm[keyNorm]
     }
 
-    private fun findExactOrBestMatch(
-        db: List<FreeDbExercise>,
+    private fun findStrictExactMatch(
         exerciseName: String,
-        muscleGroup: String,
-        visualType: String
+        muscleGroup: String
     ): FreeDbExercise? {
         val nameLower = exerciseName.trim().lowercase()
         val nameNorm = normalize(exerciseName)
         val muscleLower = muscleGroup.trim().lowercase()
 
-        // 1. Direkter englischer Name-Treffer (falls Uebung auf Englisch angelegt)
         if (nameNorm.isNotBlank()) {
             cachedDbByIdNorm[nameNorm]?.let { return it }
             cachedDbByNameNorm[nameNorm]?.let { return it }
         }
 
-        // 2. Kuratiertes, kollisionsfreies 1:1-Mapping auf exakte free-exercise-db IDs
-        for (rule in exactRules) {
+        for (rule in strictRules) {
             if (rule.matches(nameLower, muscleLower)) {
-                lookupByCandidateIds(db, rule.candidateIds)?.let { return it }
+                return lookupExactId(rule.exactDbId)
             }
         }
 
-        // 3. Fallback ueber visualType
-        visualTypeFallbackIds[visualType]?.let { fallbackIds ->
-            lookupByCandidateIds(db, fallbackIds)?.let { return it }
-        }
-
-        // 4. Sicherheits-Fallback nach Muskelgruppe
-        val muscleDefaultIds = when (muscleGroup) {
-            "Obere Brust" -> listOf("Incline_Dumbbell_Press")
-            "Brust" -> listOf("Barbell_Bench_Press_-_Medium_Grip")
-            "Latissimus" -> listOf("Wide-Grip_Lat_Pulldown")
-            "Oberer Rücken" -> listOf("Seated_Cable_Rows")
-            "Hintere Schulter" -> listOf("Reverse_Machine_Flyes")
-            "Seitliche Schulter" -> listOf("Side_Lateral_Raise")
-            "Vordere Schulter" -> listOf("Dumbbell_Shoulder_Press")
-            "Quads" -> listOf("Barbell_Full_Squat")
-            "Hamstrings" -> listOf("Romanian_Deadlift")
-            "Glutes / Unterer Rücken" -> listOf("Barbell_Hip_Thrust", "Barbell_Glute_Bridge")
-            "Adduktoren" -> listOf("Thigh_Adductor")
-            "Abduktoren" -> listOf("Thigh_Abductor")
-            "Waden" -> listOf("Standing_Calf_Raises")
-            "Bizeps" -> listOf("Dumbbell_Bicep_Curl")
-            "Trizeps" -> listOf("Triceps_Pushdown")
-            "Unterarm & Griffkraft" -> listOf("Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench")
-            "Bauch" -> listOf("Cable_Crunch", "Ab_Crunch_Machine")
-            else -> listOf("Barbell_Bench_Press_-_Medium_Grip")
-        }
-        return lookupByCandidateIds(db, muscleDefaultIds)
-            ?: db.firstOrNull { it.categoryLower == "strength" && it.images.size >= 2 }
+        return null
     }
 }

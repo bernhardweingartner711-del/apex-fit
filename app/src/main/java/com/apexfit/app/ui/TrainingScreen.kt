@@ -24,6 +24,7 @@ import com.apexfit.app.domain.AiTrainingCoachPlan
 import com.apexfit.app.domain.ProgressAnalytics
 import com.apexfit.app.domain.ProgressiveOverloadEngine
 import com.apexfit.app.domain.SplitPresetCatalog
+import com.apexfit.app.domain.WorkoutScheduleManager
 import com.apexfit.app.domain.WarmupCalculator
 import com.apexfit.app.network.ExerciseDbPickItem
 import com.apexfit.app.network.ExerciseMediaRepository
@@ -125,6 +126,9 @@ fun TrainingOverloadScreen(
     var showAiCoachDialog by remember { mutableStateOf(false) }
     var showCardioDialog by remember { mutableStateOf(false) }
     var showSplitPicker by remember { mutableStateOf(false) }
+    var showScheduleDialog by remember { mutableStateOf(false) }
+    var quickPhotoPickTemplate by remember { mutableStateOf<WorkoutTemplateEntity?>(null) }
+    val scheduleCfg by WorkoutScheduleManager.scheduleState.collectAsState()
 
     val splitTemplates = templates.filter { it.splitType == activeSplit }
     val days = splitTemplates.map { it.dayCode to it.dayTitle }.distinct().sortedBy { it.first }
@@ -205,6 +209,78 @@ fun TrainingOverloadScreen(
         )
     }
 
+    if (showScheduleDialog) {
+        TrainingScheduleDialog(
+            activeSplitCode = activeSplit,
+            splitTemplates = templates,
+            onDismiss = { showScheduleDialog = false }
+        )
+    }
+
+    quickPhotoPickTemplate?.let { targetTmpl ->
+        var photoSearch by remember { mutableStateOf("") }
+        var pickerItems by remember { mutableStateOf<List<ExerciseDbPickItem>>(emptyList()) }
+        LaunchedEffect(photoSearch, targetTmpl.muscleGroup) {
+            pickerItems = ExerciseMediaRepository.searchCatalogForPicker(context, photoSearch, targetTmpl.muscleGroup)
+        }
+        AlertDialog(
+            onDismissRequest = { quickPhotoPickTemplate = null },
+            containerColor = CardBg,
+            title = {
+                Column {
+                    Text("1:1 Übungsbild festlegen", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
+                    Text(targetTmpl.exerciseName, style = MaterialTheme.typography.titleMedium)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = photoSearch,
+                        onValueChange = { photoSearch = it },
+                        label = { Text("Engl. Übung suchen (z. B. lateral raise, pulldown)...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(pickerItems, key = { it.id }) { item ->
+                            McSlot(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        ExerciseMediaRepository.saveUserPhotoOverride(context, targetTmpl.exerciseName, item.id)
+                                        quickPhotoPickTemplate = null
+                                    }
+                            ) {
+                                Column(Modifier.padding(10.dp)) {
+                                    Text(item.displayName, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = OnBgColor)
+                                    Text("${item.equipment} • ${item.primaryMuscles}", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = {
+                        ExerciseMediaRepository.disablePhotoForExercise(context, targetTmpl.exerciseName)
+                        quickPhotoPickTemplate = null
+                    }) { Text("Kein Bild") }
+                    TextButton(onClick = {
+                        ExerciseMediaRepository.clearUserPhotoOverride(context, targetTmpl.exerciseName)
+                        quickPhotoPickTemplate = null
+                    }) { Text("Auto") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { quickPhotoPickTemplate = null }) { Text("Abbrechen") }
+            }
+        )
+    }
+
     if (showCardioDialog) {
         val presets = listOf(
             CardioQuickPreset("Incline Walk", 7.2f, true),
@@ -228,7 +304,7 @@ fun TrainingOverloadScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(presets) { p ->
-                            FilterChip(selected = selPreset.name == p.name, onClick = { selPreset = p }, label = { Text(p.name) })
+                            ApexPillChip(label = p.name, selected = selPreset.name == p.name, onClick = { selPreset = p })
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -617,12 +693,12 @@ fun TrainingOverloadScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Übungsname") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(SeedData.allMuscleGroups) { m -> FilterChip(selected = muscle == m, onClick = { muscle = m }, label = { Text(m) }) }
+                        items(SeedData.allMuscleGroups) { m -> ApexPillChip(label = m, selected = muscle == m, onClick = { muscle = m }) }
                     }
                     OutlinedTextField(value = equip, onValueChange = { equip = it }, label = { Text("Gerät") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = unit == "kg", onClick = { unit = "kg" }, label = { Text("kg") })
-                        FilterChip(selected = unit == "lbs", onClick = { unit = "lbs" }, label = { Text("lbs") })
+                        ApexPillChip(label = "kg", selected = unit == "kg", onClick = { unit = "kg" })
+                        ApexPillChip(label = "lbs", selected = unit == "lbs", onClick = { unit = "lbs" })
                     }
                 }
             },
@@ -640,71 +716,23 @@ fun TrainingOverloadScreen(
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         if (restTimer.isRunning) {
             item {
-                McCard(containerColor = AccentGreen.copy(alpha = 0.14f), borderColor = AccentGreen) {
-                    Row(Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                McCard(containerColor = AccentGreen.copy(alpha = 0.12f), borderColor = AccentGreen.copy(alpha = 0.45f)) {
+                    Row(Modifier.padding(14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         val min = restTimer.remainingSeconds / 60
                         val sec = restTimer.remainingSeconds % 60
-                        Text("Satzpause: %d:%02d • ${restTimer.exerciseName}".format(min, sec), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = AccentGreen, modifier = Modifier.weight(1f))
-                        Row {
-                            TextButton(onClick = { vm.adjustRestTimer(-15) }) { Text("-15s") }
-                            TextButton(onClick = { vm.adjustRestTimer(+15) }) { Text("+15s") }
-                            IconButton(onClick = { vm.stopRestTimer() }) { Icon(Icons.Default.Stop, contentDescription = "Abbrechen") }
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    item {
-                        FilledTonalButton(onClick = { showSplitPicker = true }, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                            Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Split ändern", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                    items(SplitPresetCatalog.allSplits, key = { it.code }) { opt ->
-                        FilterChip(
-                            selected = activeSplit == opt.code,
-                            onClick = { vm.setActiveSplit(opt.code) },
-                            label = { Text(opt.shortLabel) }
-                        )
-                    }
-                    item {
-                        FilledTonalButton(onClick = { showAiCoachDialog = true }, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                            Text("Fokus-KI", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            McCard(borderColor = AccentBlue.copy(alpha = 0.65f)) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Cardio · Letzte 7 Tage", style = MaterialTheme.typography.titleSmall, color = AccentBlue)
-                            Text("$weekCardioMin Min. • $weekCardioKcal kcal verbrannt", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall, color = MutedText)
+                            Text("SATZPAUSE", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
+                            Text("%d:%02d · ${restTimer.exerciseName}".format(min, sec), style = MaterialTheme.typography.titleMedium, color = OnBgColor)
                         }
-                        Button(onClick = { showCardioDialog = true }, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Cardio", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                    if (cardioLogs.isNotEmpty()) {
-                        val lastCardio = cardioLogs.first()
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Zuletzt: ${lastCardio.activityType} (${lastCardio.durationMinutes} Min., ${lastCardio.date})", style = MaterialTheme.typography.bodySmall, color = MutedText)
-                            IconButton(onClick = { vm.deleteCardio(lastCardio) }, modifier = Modifier.size(24.dp)) {
-                                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(15.dp), tint = MutedText)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { vm.adjustRestTimer(-15) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("-15s") }
+                            TextButton(onClick = { vm.adjustRestTimer(+15) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("+15s") }
+                            IconButton(onClick = { vm.stopRestTimer() }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Default.Stop, contentDescription = "Abbrechen", tint = AccentRed, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -712,25 +740,142 @@ fun TrainingOverloadScreen(
             }
         }
 
+        // Aktiver Trainingsplan + Trainingstage & Erinnerung
+        item {
+            val activeSplitInfo = SplitPresetCatalog.findByCode(activeSplit)
+            McCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("AKTIVER SPLIT", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                            Spacer(Modifier.height(2.dp))
+                            Text(activeSplitInfo.title, style = MaterialTheme.typography.titleMedium, color = OnBgColor)
+                            Text("${activeSplitInfo.daysPerWeek} Tage · ${splitTemplates.sumOf { it.targetSets }} Arbeitssätze/Woche", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilledTonalButton(
+                                onClick = { showAiCoachDialog = true },
+                                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)
+                            ) {
+                                Text("Fokus", style = MaterialTheme.typography.labelLarge)
+                            }
+                            FilledTonalButton(
+                                onClick = { showSplitPicker = true },
+                                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Split", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+
+                    McSlot(modifier = Modifier.fillMaxWidth().clickable { showScheduleDialog = true }) {
+                        Row(
+                            Modifier.padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    if (scheduleCfg.eveningReminderEnabled) Icons.Default.NotificationsActive else Icons.Default.CalendarToday,
+                                    contentDescription = null,
+                                    tint = AccentGreen,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Column {
+                                    Text(
+                                        scheduleCfg.daysSummary(),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = OnBgColor
+                                    )
+                                    Text(
+                                        if (scheduleCfg.eveningReminderEnabled) "Erinnerung jeweils am Abend zuvor um ${scheduleCfg.formattedTime()} Uhr"
+                                        else "Abend-Erinnerung aus (tippen zum Einstellen)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MutedText
+                                    )
+                                }
+                            }
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MutedText, modifier = Modifier.size(18.dp))
+                        }
+                    }
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(SplitPresetCatalog.allSplits, key = { it.code }) { opt ->
+                            ApexPillChip(
+                                label = opt.shortLabel,
+                                selected = activeSplit == opt.code,
+                                onClick = { vm.setActiveSplit(opt.code) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Cardio
         item {
             McCard {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Cardio · 7 Tage", style = MaterialTheme.typography.titleSmall, color = OnBgColor)
+                            Text("$weekCardioMin Min. · $weekCardioKcal kcal", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                        }
+                        FilledTonalButton(onClick = { showCardioDialog = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Cardio", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    if (cardioLogs.isNotEmpty()) {
+                        val lastCardio = cardioLogs.first()
+                        HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.06f))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Zuletzt: ${lastCardio.activityType} · ${lastCardio.durationMinutes} Min. (${lastCardio.date})", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                            IconButton(onClick = { vm.deleteCardio(lastCardio) }, modifier = Modifier.size(24.dp)) {
+                                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp), tint = MutedText)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Wochenvolumen
+        item {
+            val maxMuscleSets = (weeklyVolume.maxOfOrNull { it.second } ?: 10).coerceAtLeast(8).toFloat()
+            McCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         Modifier.fillMaxWidth().clickable { showWeeklyVolume = !showWeeklyVolume },
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Satzvolumen pro Muskelgruppe (${splitTemplates.sumOf { it.targetSets }} Sätze)", style = MaterialTheme.typography.labelLarge, color = AccentGreen)
-                        Icon(if (showWeeklyVolume) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+                        Column {
+                            Text("Wochenvolumen", style = MaterialTheme.typography.titleSmall, color = OnBgColor)
+                            Text("${splitTemplates.sumOf { it.targetSets }} Arbeitssätze gesamt", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                        }
+                        Icon(
+                            if (showWeeklyVolume) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = null,
+                            tint = MutedText
+                        )
                     }
                     if (showWeeklyVolume) {
+                        HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.06f))
                         weeklyVolume.forEach { (muscle, sets) ->
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(muscle, style = MaterialTheme.typography.bodySmall)
-                                    Text("$sets Sätze", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
+                                    Text(muscle, style = MaterialTheme.typography.bodySmall, color = OnBgColor)
+                                    Text("$sets Sätze", style = MaterialTheme.typography.bodySmall, color = MutedText)
                                 }
-                                McXpBar(progress = sets / 12f, color = AccentGreen, height = 6.dp)
+                                McXpBar(progress = sets / maxMuscleSets, color = AccentGreen, height = 5.dp)
                             }
                         }
                     }
@@ -742,36 +887,56 @@ fun TrainingOverloadScreen(
             val dayExercises = splitTemplates.filter { it.dayCode == dayCode }
             val isExpanded = expandedDays[dayCode] ?: false
             val totalDaySets = dayExercises.sumOf { it.targetSets }
+            val assignedWeekdays = scheduleCfg.trainingDays.sorted().filter { wd ->
+                WorkoutScheduleManager.assignedDayForWeekday(wd, scheduleCfg, days)?.first == dayCode
+            }
 
             McCard {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         Modifier.fillMaxWidth().clickable { expandedDays[dayCode] = !isExpanded },
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(dayTitle, style = MaterialTheme.typography.titleMedium, color = OnBgColor)
-                            Text("${dayExercises.size} Übungen • $totalDaySets Sätze", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall, color = AccentGreen)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(dayTitle, style = MaterialTheme.typography.titleMedium, color = OnBgColor)
+                                if (assignedWeekdays.isNotEmpty()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = AccentGreen.copy(alpha = 0.16f)
+                                    ) {
+                                        Text(
+                                            assignedWeekdays.joinToString("/") { WorkoutScheduleManager.dayShortName(it) },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = AccentGreen,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Text("${dayExercises.size} Übungen · $totalDaySets Sätze", style = MaterialTheme.typography.bodySmall, color = MutedText)
                         }
                         Icon(
                             imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = "Aufklappen",
-                            tint = AccentGreen
+                            tint = if (isExpanded) AccentGreen else MutedText
                         )
                     }
 
                     if (isExpanded) {
-                        HorizontalDivider(color = CardBorder.copy(alpha = 0.35f))
+                        HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.06f))
 
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilledTonalButton(onClick = { addExerciseDayTarget = dayCode to dayTitle }, modifier = Modifier.weight(1f)) {
                                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Übung hinzufügen", style = MaterialTheme.typography.labelSmall)
+                                Text("Übung hinzufügen", style = MaterialTheme.typography.labelLarge)
                             }
-                            OutlinedButton(onClick = { vm.startRestTimer(120, dayTitle) }) {
+                            FilledTonalButton(onClick = { vm.startRestTimer(120, dayTitle) }) {
                                 Icon(Icons.Default.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("2:00", style = MaterialTheme.typography.labelLarge)
                             }
                         }
 
@@ -788,21 +953,42 @@ fun TrainingOverloadScreen(
                             var weightInput by remember(advice) { mutableStateOf(advice.suggestedWeight.toString()) }
                             var repsInput by remember(advice) { mutableStateOf(advice.suggestedReps.toString()) }
                             var rirInput by remember { mutableStateOf("1") }
+                            var hasExactPhoto by remember(ex.exerciseName) { mutableStateOf(false) }
+                            var matchedPhotoTitle by remember(ex.exerciseName) { mutableStateOf("") }
 
                             McSlot(modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                                         Column(Modifier.weight(1f)) {
-                                            Text(ex.exerciseName, style = MaterialTheme.typography.titleSmall)
-                                            Text("${ex.targetSets} Sätze • ${ex.repMin}–${ex.repMax} Wdh.", style = MaterialTheme.typography.bodySmall, color = MutedText)
-                                            if (isPR) Text("Neuer Rekord heute", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
+                                            Text(ex.exerciseName, style = MaterialTheme.typography.titleSmall, color = OnBgColor)
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                "${ex.muscleGroup} · ${ex.targetSets} × ${ex.repMin}–${ex.repMax}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MutedText
+                                            )
+                                            if (isPR) {
+                                                Text("Neuer Bestwert heute", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
+                                            }
                                         }
-                                        AssistChip(onClick = { vm.toggleExerciseUnit(ex) }, label = { Text(ex.unit, color = AccentBlue) })
+                                        Surface(
+                                            onClick = { vm.toggleExerciseUnit(ex) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = CardBg
+                                        ) {
+                                            Text(
+                                                ex.unit,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MutedText,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
                                     }
 
+                                    // Zeigt das Foto NUR dann, wenn ein 100 % verifizierter 1:1-Treffer existiert!
                                     Row(
                                         Modifier.fillMaxWidth().clickable { infoAndChartTarget = ex },
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         ExerciseVisualCanvas(
@@ -810,67 +996,115 @@ fun TrainingOverloadScreen(
                                             muscleGroup = ex.muscleGroup,
                                             compact = true,
                                             exerciseName = ex.exerciseName,
-                                            modifier = Modifier.weight(1.1f)
+                                            onHasExactPhoto = { ok, lbl ->
+                                                hasExactPhoto = ok
+                                                matchedPhotoTitle = lbl
+                                            },
+                                            modifier = if (hasExactPhoto) Modifier.width(108.dp) else Modifier.width(0.dp)
                                         )
-                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(advice.actionTitle, style = MaterialTheme.typography.labelSmall, color = AccentGreen, fontWeight = FontWeight.Bold)
-                                            Text("Tippen für Ausführung & Verlauf", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(advice.actionTitle, style = MaterialTheme.typography.labelLarge, color = AccentGreen)
+                                            Text(
+                                                if (hasExactPhoto && matchedPhotoTitle.isNotBlank()) {
+                                                    "$matchedPhotoTitle · Tippen für Ausführung"
+                                                } else {
+                                                    "Ausführung & 1RM-Verlauf ansehen"
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MutedText
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { quickPhotoPickTemplate = ex },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(Icons.Default.ImageSearch, contentDescription = "1:1 Bild wählen", tint = MutedText, modifier = Modifier.size(17.dp))
                                         }
                                     }
 
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        item {
-                                            OutlinedButton(onClick = { infoAndChartTarget = ex }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                                                Text("Technik", style = MaterialTheme.typography.labelSmall)
-                                            }
-                                        }
-                                        item {
-                                            OutlinedButton(onClick = { swapTargetTemplate = ex }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                                                Text("Tauschen", style = MaterialTheme.typography.labelSmall)
-                                            }
-                                        }
-                                        item {
-                                            OutlinedButton(
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            TextButton(
+                                                onClick = { swapTargetTemplate = ex },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                            ) { Text("Tauschen", style = MaterialTheme.typography.bodySmall, color = MutedText) }
+                                            TextButton(
                                                 onClick = {
                                                     val w = weightInput.replace(",", ".").toFloatOrNull() ?: advice.suggestedWeight
                                                     warmupTarget = ex.exerciseName to (w to ex.unit)
                                                 },
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                            ) { Text("Aufwärmen", style = MaterialTheme.typography.labelSmall) }
+                                            ) { Text("Aufwärmen", style = MaterialTheme.typography.bodySmall, color = MutedText) }
+                                            TextButton(
+                                                onClick = { editTemplateTarget = ex },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                            ) { Text("Sätze", style = MaterialTheme.typography.bodySmall, color = MutedText) }
                                         }
-                                        item {
-                                            OutlinedButton(onClick = { editTemplateTarget = ex }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                                                Text("Sätze", style = MaterialTheme.typography.labelSmall)
-                                            }
-                                        }
-                                        item {
-                                            IconButton(onClick = { vm.removeTemplateExercise(ex) }, modifier = Modifier.size(28.dp)) {
-                                                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = MutedText)
-                                            }
+                                        IconButton(onClick = { vm.removeTemplateExercise(ex) }, modifier = Modifier.size(28.dp)) {
+                                            Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = MutedText)
                                         }
                                     }
 
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        OutlinedTextField(value = weightInput, onValueChange = { weightInput = it }, label = { Text(ex.unit) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
-                                        OutlinedTextField(value = repsInput, onValueChange = { repsInput = it }, label = { Text("Wdh.") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(0.85f), singleLine = true)
-                                        OutlinedTextField(value = rirInput, onValueChange = { rirInput = it }, label = { Text("RIR") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(0.75f), singleLine = true)
-                                        Button(onClick = {
-                                            val w = weightInput.replace(",", ".").toFloatOrNull() ?: 0f
-                                            val r = repsInput.toIntOrNull() ?: 0
-                                            val rir = rirInput.toIntOrNull() ?: 1
-                                            if (r > 0) vm.logWorkoutSet(ex, todaySets.size + 1, w, r, rir)
-                                        }) { Text("Log") }
+                                        OutlinedTextField(
+                                            value = weightInput,
+                                            onValueChange = { weightInput = it },
+                                            label = { Text(ex.unit) },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            modifier = Modifier.weight(1f),
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        OutlinedTextField(
+                                            value = repsInput,
+                                            onValueChange = { repsInput = it },
+                                            label = { Text("Wdh.") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier.weight(0.85f),
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        OutlinedTextField(
+                                            value = rirInput,
+                                            onValueChange = { rirInput = it },
+                                            label = { Text("RIR") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier.weight(0.75f),
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        Button(
+                                            onClick = {
+                                                val w = weightInput.replace(",", ".").toFloatOrNull() ?: 0f
+                                                val r = repsInput.toIntOrNull() ?: 0
+                                                val rir = rirInput.toIntOrNull() ?: 1
+                                                if (r > 0) vm.logWorkoutSet(ex, todaySets.size + 1, w, r, rir)
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
+                                        ) { Text("Log", style = MaterialTheme.typography.labelLarge) }
                                     }
 
-                                    todaySets.forEach { s ->
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text("Satz ${s.setNumber}: ${s.weight} ${s.unit} × ${s.reps} (RIR ${s.rir})", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
-                                            Row {
-                                                IconButton(onClick = { editSetTarget = s }, modifier = Modifier.size(24.dp)) {
-                                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp), tint = AccentBlue)
-                                                }
-                                                IconButton(onClick = { vm.deleteWorkoutSet(s) }, modifier = Modifier.size(24.dp)) {
-                                                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp), tint = AccentRed)
+                                    if (todaySets.isNotEmpty()) {
+                                        HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.06f))
+                                        todaySets.forEach { s ->
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    "Satz ${s.setNumber} · ${s.weight} ${s.unit} × ${s.reps} (RIR ${s.rir})",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = OnBgColor
+                                                )
+                                                Row {
+                                                    IconButton(onClick = { editSetTarget = s }, modifier = Modifier.size(26.dp)) {
+                                                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp), tint = MutedText)
+                                                    }
+                                                    IconButton(onClick = { vm.deleteWorkoutSet(s) }, modifier = Modifier.size(26.dp)) {
+                                                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp), tint = MutedText)
+                                                    }
                                                 }
                                             }
                                         }

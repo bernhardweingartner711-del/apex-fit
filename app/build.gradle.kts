@@ -16,7 +16,7 @@ android {
 
         val apexBuildNumber = (project.findProperty("APEX_BUILD_ID") as? String)?.toIntOrNull() ?: 0
         versionCode = apexBuildNumber.coerceAtLeast(10)
-        versionName = "4.14.$apexBuildNumber"
+        versionName = "4.15.$apexBuildNumber"
 
         val geminiKey = project.findProperty("GEMINI_API_KEY") as? String ?: ""
         buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey\"")

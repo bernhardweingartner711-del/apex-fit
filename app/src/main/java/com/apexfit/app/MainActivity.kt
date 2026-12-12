@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,7 +31,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,6 +47,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.apexfit.app.data.UserProfileEntity
 import com.apexfit.app.domain.SplitPresetCatalog
+import com.apexfit.app.domain.WorkoutScheduleManager
 import com.apexfit.app.health.HealthSummary
 import com.apexfit.app.network.AppUpdateInfo
 import com.apexfit.app.network.AppUpdateManager
@@ -58,6 +63,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         ApexThemeState.init(this)
         NutritionAiService.initApiKey(this)
+        WorkoutScheduleManager.init(this)
 
         setContent {
             val palette = ApexThemeState.current
@@ -150,7 +156,7 @@ private fun SmoothAssistantBubble(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Mini-Gemini", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AccentGreen)
+            Text("Apex Coach", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AccentGreen)
             Text(text.take(visibleCount), style = MaterialTheme.typography.bodyMedium, color = OnBgColor)
             if (visibleCount >= text.length && splitAction != null) {
                 FilledTonalButton(onClick = { onApplySplitProposal(splitAction) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
@@ -382,6 +388,7 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showSplitPickerDialog by remember { mutableStateOf(false) }
+    var showScheduleDialog by remember { mutableStateOf(false) }
     var showThemePicker by remember { mutableStateOf(false) }
     var showMiniGemini by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
@@ -570,10 +577,15 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
             activeSplitCode = profile.activeSplit,
             activeThemeName = ApexThemeState.activeTheme.displayName,
             healthConnected = healthSummary.hasPermissions,
+            healthStatusNote = healthSummary.statusMessage,
             hasUpdateAvailable = availableUpdate?.isUpdateAvailable == true,
             onOpenSplitPicker = {
                 showSettingsDialog = false
                 showSplitPickerDialog = true
+            },
+            onOpenSchedulePicker = {
+                showSettingsDialog = false
+                showScheduleDialog = true
             },
             onOpenThemePicker = {
                 showSettingsDialog = false
@@ -584,14 +596,26 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                 if (!healthSummary.hasPermissions && healthSummary.isAvailable) {
                     healthPermLauncher.launch(vm.healthManager.requiredPermissions)
                 } else {
-                    vm.refreshHealthConnect()
+                    vm.refreshHealthConnect(showFeedbackBanner = true)
                 }
+            },
+            onOpenHealthConnectApp = {
+                showSettingsDialog = false
+                vm.healthManager.openHealthConnectSettings()
             },
             onCheckUpdate = {
                 showSettingsDialog = false
                 runUpdateCheck(openDialogOnResult = true)
             },
             onDismiss = { showSettingsDialog = false }
+        )
+    }
+
+    if (showScheduleDialog) {
+        TrainingScheduleDialog(
+            activeSplitCode = profile.activeSplit,
+            splitTemplates = templates,
+            onDismiss = { showScheduleDialog = false }
         )
     }
 
@@ -782,64 +806,104 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
             Column {
                 TopAppBar(
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                modifier = Modifier.clickable { runUpdateCheck(openDialogOnResult = true) }
-                            ) {
-                                Text("APEX FIT 4.14", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = AccentGreen)
-                                if (availableUpdate?.isUpdateAvailable == true) {
-                                    Box(Modifier.size(8.dp).background(AccentGreen, RoundedCornerShape(99.dp)))
-                                }
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            AssistChip(
-                                onClick = {
-                                    if (!healthSummary.hasPermissions && healthSummary.isAvailable) healthPermLauncher.launch(vm.healthManager.requiredPermissions)
-                                    else vm.refreshHealthConnect()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.clickable { runUpdateCheck(openDialogOnResult = true) }
+                        ) {
+                            Text(
+                                text = buildAnnotatedString {
+                                    withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = OnBgColor, letterSpacing = 1.2.sp)) {
+                                        append("APEX")
+                                    }
+                                    withStyle(SpanStyle(fontWeight = FontWeight.Light, color = AccentGreen, letterSpacing = 1.2.sp)) {
+                                        append(" FIT")
+                                    }
                                 },
-                                label = { Text(if (healthSummary.hasPermissions) "HC ✓" else "Health", style = MaterialTheme.typography.labelSmall) }
+                                fontSize = 18.sp
                             )
+                            if (availableUpdate?.isUpdateAvailable == true) {
+                                Box(Modifier.size(7.dp).background(AccentGreen, CircleShape))
+                            }
                         }
                     },
                     actions = {
-                        AssistChip(
-                            onClick = { showMiniGemini = true },
-                            leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(14.dp)) },
-                            label = { Text("AI", style = MaterialTheme.typography.labelSmall) },
-                            modifier = Modifier.padding(end = 6.dp)
-                        )
-                        IconButton(onClick = { showSettingsDialog = true }) {
-                            Icon(Icons.Default.Settings, contentDescription = "Einstellungen", tint = AccentGreen)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(end = 12.dp)
+                        ) {
+                            Surface(
+                                onClick = { showMiniGemini = true },
+                                shape = CircleShape,
+                                color = SurfaceAlt,
+                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(14.dp))
+                                    Text("Coach", style = MaterialTheme.typography.labelLarge, color = OnBgColor)
+                                }
+                            }
+                            Surface(
+                                onClick = { showSettingsDialog = true },
+                                shape = CircleShape,
+                                color = SurfaceAlt,
+                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)),
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.Settings, contentDescription = "Einstellungen", tint = MutedText, modifier = Modifier.size(17.dp))
+                                }
+                            }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBg)
                 )
-                HorizontalDivider(thickness = 1.dp, color = CardBorder.copy(alpha = 0.4f))
+                HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.06f))
             }
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = CardBg,
-                modifier = Modifier
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                    .clip(RoundedCornerShape(26.dp))
-                    .border(1.dp, CardBorder.copy(alpha = 0.5f), RoundedCornerShape(26.dp))
-            ) {
-                @Composable
-                fun NavItem(idx: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
-                    NavigationBarItem(
-                        selected = selectedTab == idx,
-                        onClick = { selectedTab = idx },
-                        icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                        label = { Text(label, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip) }
-                    )
+            Column {
+                HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.07f))
+                NavigationBar(
+                    containerColor = DarkBg,
+                    tonalElevation = 0.dp
+                ) {
+                    @Composable
+                    fun NavItem(idx: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
+                        val isSel = selectedTab == idx
+                        NavigationBarItem(
+                            selected = isSel,
+                            onClick = { selectedTab = idx },
+                            icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                            label = {
+                                Text(
+                                    label,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = AccentGreen,
+                                selectedTextColor = OnBgColor,
+                                indicatorColor = AccentGreen.copy(alpha = 0.14f),
+                                unselectedIconColor = MutedText,
+                                unselectedTextColor = MutedText
+                            )
+                        )
+                    }
+                    NavItem(0, Icons.Default.Dashboard, "Heute")
+                    NavItem(1, Icons.Default.FitnessCenter, "Training")
+                    NavItem(2, Icons.Default.Restaurant, "Essen")
+                    NavItem(3, Icons.Default.Insights, "Fortschritt")
                 }
-                NavItem(0, Icons.Default.Dashboard, "Heute")
-                NavItem(1, Icons.Default.FitnessCenter, "Training")
-                NavItem(2, Icons.Default.Restaurant, "Essen")
-                NavItem(3, Icons.Default.Insights, "Fortschritt")
             }
         }
     ) { innerPadding ->

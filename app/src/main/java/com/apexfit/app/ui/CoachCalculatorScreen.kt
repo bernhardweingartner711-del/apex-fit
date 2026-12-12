@@ -149,9 +149,17 @@ fun CoachCalculatorScreen(
         item {
             McCard(borderColor = AccentGreen.copy(alpha = 0.6f)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column {
-                        Text("Körperdaten (Health Connect)", style = MaterialTheme.typography.titleMedium, color = AccentGreen)
-                        Text("Automatisch von Fitdays synchronisiert", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Körperdaten (Fitdays & Health Connect)", style = MaterialTheme.typography.titleMedium, color = AccentGreen)
+                            Text(healthSummary.statusMessage, style = MaterialTheme.typography.bodySmall, color = MutedText)
+                        }
+                        FilledTonalButton(
+                            onClick = { vm.refreshHealthConnect(showFeedbackBanner = true) },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text("Sync", style = MaterialTheme.typography.labelLarge)
+                        }
                     }
 
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -257,24 +265,24 @@ fun CoachCalculatorScreen(
                     Text("PHASE", style = MaterialTheme.typography.labelSmall, color = MutedText)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = phase == "ADAPTIVE", onClick = { phase = "ADAPTIVE" }, label = { Text("Adaptiv") }, modifier = Modifier.weight(1f))
-                            FilterChip(selected = phase == "LEAN_BULK", onClick = { phase = "LEAN_BULK" }, label = { Text("Aufbau") }, modifier = Modifier.weight(1f))
+                            ApexPillChip(label = "Adaptiv", selected = phase == "ADAPTIVE", onClick = { phase = "ADAPTIVE" }, modifier = Modifier.weight(1f))
+                            ApexPillChip(label = "Aufbau", selected = phase == "LEAN_BULK", onClick = { phase = "LEAN_BULK" }, modifier = Modifier.weight(1f))
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = phase == "MAINTAIN", onClick = { phase = "MAINTAIN" }, label = { Text("Halten") }, modifier = Modifier.weight(1f))
-                            FilterChip(selected = phase == "CUT", onClick = { phase = "CUT" }, label = { Text("Cut") }, modifier = Modifier.weight(1f))
+                            ApexPillChip(label = "Halten", selected = phase == "MAINTAIN", onClick = { phase = "MAINTAIN" }, modifier = Modifier.weight(1f))
+                            ApexPillChip(label = "Cut", selected = phase == "CUT", onClick = { phase = "CUT" }, modifier = Modifier.weight(1f))
                         }
                     }
 
                     Text("ALLTAGSAKTIVITÄT", style = MaterialTheme.typography.labelSmall, color = MutedText)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = activePreset == 1.35f, onClick = { activity = 1.35f }, label = { Text("Sitzend (1,35)") }, modifier = Modifier.weight(1f))
-                            FilterChip(selected = activePreset == 1.50f, onClick = { activity = 1.50f }, label = { Text("Normal (1,50)") }, modifier = Modifier.weight(1f))
+                            ApexPillChip(label = "Sitzend (1,35)", selected = activePreset == 1.35f, onClick = { activity = 1.35f }, modifier = Modifier.weight(1f))
+                            ApexPillChip(label = "Normal (1,50)", selected = activePreset == 1.50f, onClick = { activity = 1.50f }, modifier = Modifier.weight(1f))
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = activePreset == 1.65f, onClick = { activity = 1.65f }, label = { Text("Aktiv (1,65)") }, modifier = Modifier.weight(1f))
-                            FilterChip(selected = activePreset == 1.80f, onClick = { activity = 1.80f }, label = { Text("Sehr aktiv (1,80)") }, modifier = Modifier.weight(1f))
+                            ApexPillChip(label = "Aktiv (1,65)", selected = activePreset == 1.65f, onClick = { activity = 1.65f }, modifier = Modifier.weight(1f))
+                            ApexPillChip(label = "Sehr aktiv (1,80)", selected = activePreset == 1.80f, onClick = { activity = 1.80f }, modifier = Modifier.weight(1f))
                         }
                     }
 

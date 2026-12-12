@@ -251,7 +251,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
 
         // Einmalige Migration: altes 68-Saetze-UL_4X-Preset durch neuen V-Taper-Plan (58 Saetze) ersetzen
         val migPrefs = appContext.getSharedPreferences("apex_split_migrations", Context.MODE_PRIVATE)
-        if (!migPrefs.getBoolean("ul4x_vtaper_v414_done", false)) {
+        if (!migPrefs.getBoolean("ul4x_vtaper_v415_done", false)) {
             val oldUl4x = dao.observeTemplates().first().filter { it.splitType == "UL_4X" }
             oldUl4x.forEach { dao.deleteTemplate(it) }
             dao.insertTemplates(SplitPresetCatalog.templatesForSplit("UL_4X"))
@@ -278,26 +278,43 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
      * Liest Fitdays-Werte aus Health Connect aus und passt Kalorien & Makros
      * automatisch per Katch-McArdle (Magermasse / KFA) an, sobald neue Werte vorliegen.
      */
-    fun refreshHealthConnect() {
+    fun refreshHealthConnect(showFeedbackBanner: Boolean = false) {
         viewModelScope.launch {
             val summary = healthManager.readTodaySummary()
             _healthSummary.value = summary
 
-            val currentProf = profile.value
+            val currentProf = dao.observeProfile().first() ?: profile.value
             val latestWeight = summary.latestWeightKg?.takeIf { it > 30f } ?: currentProf.weightKg
             val hasNewWeight = summary.latestWeightKg != null && summary.latestWeightKg > 30f
+            val syncedHeight = summary.heightCm?.takeIf { it in 100..240 } ?: currentProf.heightCm
 
-            if (hasNewWeight) {
-                val alreadyLoggedToday = weightLogs.value.any { it.date == todayStr }
-                if (!alreadyLoggedToday) {
-                    dao.insertWeightLog(WeightLogEntity(date = todayStr, weightKg = latestWeight))
+            val existingWeights = dao.observeWeightLogs().first()
+            val existingDates = existingWeights.map { it.date }.toMutableSet()
+
+            for (sample in summary.recentExternalWeights) {
+                if (sample.weightKg <= 30f) continue
+                if (sample.dateStr == todayStr) {
+                    val todayEntry = existingWeights.firstOrNull { it.date == todayStr }
+                    if (todayEntry == null) {
+                        dao.insertWeightLog(WeightLogEntity(date = todayStr, weightKg = sample.weightKg))
+                        existingDates.add(todayStr)
+                    } else if (abs(todayEntry.weightKg - sample.weightKg) >= 0.05f) {
+                        dao.insertWeightLog(todayEntry.copy(weightKg = sample.weightKg))
+                    }
+                } else if (sample.dateStr !in existingDates) {
+                    dao.insertWeightLog(WeightLogEntity(date = sample.dateStr, weightKg = sample.weightKg))
+                    existingDates.add(sample.dateStr)
                 }
             }
 
-            if (summary.leanBodyMassKg != null || summary.bodyFatPercent != null || hasNewWeight) {
+            if (hasNewWeight && todayStr !in existingDates) {
+                dao.insertWeightLog(WeightLogEntity(date = todayStr, weightKg = latestWeight))
+            }
+
+            if (summary.leanBodyMassKg != null || summary.bodyFatPercent != null || hasNewWeight || syncedHeight != currentProf.heightCm) {
                 val autoCalc = NutritionCalculator.calculate(
                     weightKg = latestWeight,
-                    heightCm = currentProf.heightCm,
+                    heightCm = syncedHeight,
                     age = currentProf.age,
                     isMale = currentProf.isMale,
                     activityMultiplier = currentProf.activityMultiplier,
@@ -306,6 +323,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                     bodyFatPercent = summary.bodyFatPercent
                 )
                 val changed = abs(currentProf.weightKg - latestWeight) >= 0.05f ||
+                    currentProf.heightCm != syncedHeight ||
                     currentProf.targetCalories != autoCalc.targetCalories ||
                     currentProf.targetProtein != autoCalc.proteinGrams ||
                     currentProf.targetCarbs != autoCalc.carbsGrams ||
@@ -315,12 +333,23 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                     dao.upsertProfile(
                         currentProf.copy(
                             weightKg = latestWeight,
+                            heightCm = syncedHeight,
                             targetCalories = autoCalc.targetCalories,
                             targetProtein = autoCalc.proteinGrams,
                             targetCarbs = autoCalc.carbsGrams,
                             targetFat = autoCalc.fatGrams
                         )
                     )
+                }
+            }
+
+            if (showFeedbackBanner) {
+                _statusBanner.value = if (summary.hasPermissions) {
+                    val wInfo = summary.latestWeightKg?.let { "${"%.1f".format(it)} kg" } ?: "keine Waage"
+                    val kfaInfo = summary.bodyFatPercent?.let { " · ${"%.1f".format(it)}% KFA" }.orEmpty()
+                    "Health Connect sync: $wInfo$kfaInfo (${summary.todaySteps} Schritte)"
+                } else {
+                    summary.statusMessage
                 }
             }
         }

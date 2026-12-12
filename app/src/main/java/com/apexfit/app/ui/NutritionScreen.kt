@@ -107,13 +107,12 @@ fun NutritionHubScreen(
     var subTab by remember { mutableIntStateOf(0) } // Nur noch 0=Ernährung, 1=Rezepte (Einkauf & Meal-Prep € entfernt!)
 
     Column(Modifier.fillMaxSize()) {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            item { FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text("Ernährung") }) }
-            item { FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text("Rezepte (${recipes.size})") }) }
-        }
+        ApexSegmentedControl(
+            options = listOf("Tagesplan", "Rezepte (${recipes.size})"),
+            selectedIndex = subTab,
+            onSelect = { subTab = it },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        )
 
         when (subTab) {
             0 -> NutritionOverviewContent(
@@ -363,20 +362,12 @@ private fun MealDetailSubScreen(
         }
 
         // Unter-Reiter: Zuletzt | Häufig | Favoriten | Rezepte
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf("Zuletzt", "Häufig", "Favoriten", "Rezepte").forEachIndexed { idx, lbl ->
-                item {
-                    FilterChip(
-                        selected = filterTab == idx,
-                        onClick = { filterTab = idx },
-                        label = { Text(lbl, style = MaterialTheme.typography.labelMedium) }
-                    )
-                }
-            }
-        }
+        ApexSegmentedControl(
+            options = listOf("Zuletzt", "Häufig", "Favoriten", "Rezepte"),
+            selectedIndex = filterTab,
+            onSelect = { filterTab = it },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+        )
 
         if (isLoading) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -767,19 +758,19 @@ private fun NutritionOverviewContent(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = selectedBefore12, onClick = { selectedBefore12 = true }, label = { Text("Vor 12:00 (${caffeineSummary.beforeNoonMg} mg)") })
-                        FilterChip(selected = !selectedBefore12, onClick = { selectedBefore12 = false }, label = { Text("Nach 12:00 (${caffeineSummary.afterNoonMg} mg)") })
+                        ApexPillChip(label = "Vor 12:00 (${caffeineSummary.beforeNoonMg} mg)", selected = selectedBefore12, onClick = { selectedBefore12 = true })
+                        ApexPillChip(label = "Nach 12:00 (${caffeineSummary.afterNoonMg} mg)", selected = !selectedBefore12, onClick = { selectedBefore12 = false })
                     }
 
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         caffeinePresets.forEach { (drinkName, defaultMg) ->
-                            FilterChip(
+                            ApexPillChip(
+                                label = drinkName,
                                 selected = selectedCaffeineSource == drinkName,
                                 onClick = {
                                     selectedCaffeineSource = drinkName
                                     customCaffeineMg = defaultMg.toString()
                                 },
-                                label = { Text(drinkName, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
                                 modifier = Modifier.weight(1f)
                             )
                         }
