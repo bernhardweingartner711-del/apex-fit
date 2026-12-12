@@ -39,8 +39,16 @@ fun RecipesAndShoppingScreen(
     var sortCriterion by remember { mutableStateOf("PROTEIN_DESC") }
     var expandedRecipeId by remember { mutableStateOf<Long?>(null) }
 
+    val profile by vm.profile.collectAsState()
+    val logged by vm.selectedDateFoodLogs.collectAsState()
+    val date by vm.selectedNutritionDate.collectAsState()
+    val config by com.apexfit.app.domain.WorkoutScheduleManager.scheduleState.collectAsState()
+    val target = com.apexfit.app.domain.WorkoutRules.goalForDay(profile,config.trainingDays,date)
+    val left = target.targetCalories - logged.sumOf { it.calories }
+    val proteinLeft = (target.targetProtein - logged.sumOf { it.protein.toDouble() }).coerceAtLeast(0.0)
     val categories = listOf("Alle", "Meal Prep", "Frühstück", "Pre/Post-Workout", "Quick", "Importiert")
     val sortOptions = listOf(
+        "FIT" to "Passt heute",
         "PROTEIN_DESC" to "Meistes Protein",
         "KCAL_ASC" to "Wenigste Kalorien",
         "TIME_ASC" to "Schnellste Zeit",
@@ -206,9 +214,10 @@ fun RecipesAndShoppingScreen(
         )
     }
 
-    val displayedRecipes = remember(recipes, selectedCategory, sortCriterion) {
+    val displayedRecipes = remember(recipes, selectedCategory, sortCriterion,left,proteinLeft) {
         val base = if (selectedCategory == "Alle") recipes else recipes.filter { it.category == selectedCategory }
         when (sortCriterion) {
+            "FIT" -> base.filter { it.calories in 1..left }.sortedBy { kotlin.math.abs(proteinLeft - it.protein) }
             "PROTEIN_DESC" -> base.sortedByDescending { it.protein }
             "KCAL_ASC" -> base.sortedBy { it.calories }
             "TIME_ASC" -> base.sortedBy { it.prepMinutes }
@@ -309,6 +318,9 @@ fun RecipesAndShoppingScreen(
                 }
             }
 
+            if (sortCriterion=="FIT") item {
+                Text(if(displayedRecipes.isEmpty()) "Kein Rezept im verbleibenden Budget." else "Bis $left kcal · nach fehlendem Protein sortiert",color=MutedText)
+            }
             items(displayedRecipes, key = { it.id }) { recipe ->
                 val isExpanded = expandedRecipeId == recipe.id
                 McCard(modifier = Modifier.clickable { expandedRecipeId = if (isExpanded) null else recipe.id }) {

@@ -49,14 +49,9 @@ fun TodayDashboardScreen(
     onConnectHealth: () -> Unit,
     onNavigateToTab: (Int) -> Unit
 ) {
-    val today = remember { LocalDate.now() }
-    val monday = remember(today) { today.with(DayOfWeek.MONDAY) }
-    val weekDays = remember(monday) { (0..6).map { monday.plusDays(it.toLong()) } }
-    val dayShorts = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
-
-    val todayKcal = todayFoodLogs.sumOf { it.calories }
+    val today by vm.today.collectAsState()
     val todayWaterL = todayWaterLogs.sumOf { it.amountMl } / 1000f
-    val latestWeight = healthSummary.latestWeightKg ?: weightLogs.firstOrNull()?.weightKg ?: profile.weightKg
+    val latestWeight = weightLogs.firstOrNull()?.weightKg ?: healthSummary.latestWeightKg ?: profile.weightKg
     val stepGoal = 8000
     val stepsToday = healthSummary.todaySteps
 
@@ -69,7 +64,7 @@ fun TodayDashboardScreen(
     val activeTrainingDays30 = remember(last30Cells) {
         last30Cells.count { it.hasStrength || it.hasCardio }
     }
-    val weightDates30 = remember(weightLogs) { weightLogs.map { it.date }.toSet() }
+
 
     var showWeighDialog by remember { mutableStateOf(false) }
     var showExceptionDialog by remember { mutableStateOf(false) }
@@ -155,341 +150,101 @@ fun TodayDashboardScreen(
         )
     }
 
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    val session by vm.training.active.collectAsState()
+    val scheduled = allTemplates.filter { it.splitType == profile.activeSplit }
+    val days = scheduled.map { it.dayCode to it.dayTitle }.distinct().sortedBy { it.first }
+    val finished = allSets.filter { it.sessionId != session?.id }
+    val done = finished.filter { it.date == today.toString() && it.splitType == profile.activeSplit }.map { it.dayCode }.toSet()
+    val date = (0L..7L).map { today.plusDays(it) }.firstOrNull { d ->
+        val day = WorkoutScheduleManager.assignedDayForWeekday(d.dayOfWeek.value,scheduleCfg,days)
+        day != null && dayExceptions.none { it.date == d.toString() } && (d != today || day.first !in done)
+    }
+    val next = date?.let { WorkoutScheduleManager.assignedDayForWeekday(it.dayOfWeek.value,scheduleCfg,days) }
+    val planned = scheduled.filter { it.dayCode == next?.first }
+    val running = session
+    val current = running?.let { s -> allSets.count { it.sessionId == s.id } } ?: 0
+    val trend = weightLogs.distinctBy { it.date }.filter { it.date in today.minusDays(6).toString()..today.toString() }
+    val avg = trend.map { it.weightKg }.average()
+    val trained = (finished.map { it.date } + cardioLogs.map { it.date }).toSet()
+    LazyColumn(contentPadding=PaddingValues(start=16.dp,end=16.dp,top=10.dp,bottom=28.dp),
+        verticalArrangement=Arrangement.spacedBy(14.dp)) {
         item {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { SectionTitle("Heute",shortDate(today)) }
+                TextButton(onClick={ showScheduleDialog=true }) { Text("Wochenplan") }
+            }
+        }
+        item { DayStrip(today,scheduleCfg.trainingDays,trained) { showScheduleDialog=true } }
+        item {
+            SessionBanner(
+                when {
+                    running != null -> "Training läuft"
+                    date == today -> "Heute geplant"
+                    done.isNotEmpty() -> "Erledigt · Nächste Einheit"
+                    else -> "Nächste Einheit"
+                },
+                running?.title ?: next?.second ?: "Trainingsplan",
+                when {
+                    running != null -> "$current von ${running.rows().sumOf { it.targetSets }} Sätzen erledigt"
+                    date != null -> (if (date==today) "" else shortDate(date).substringBefore(",") + "  ·  ") +
+                        "${planned.size} Übungen  ·  ${planned.sumOf { it.targetSets }} Sätze"
+                    else -> "Wähle deinen nächsten Trainingstag"
+                },
+                if(running != null) "Fortsetzen" else if(planned.isEmpty()) "Plan öffnen" else "Training starten"
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(7.dp).background(AccentGreen, RoundedCornerShape(99.dp)))
-                    Text(
-                        "${streak.tierName} · ${streak.streakDays} Tage",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = OnBgColor
-                    )
+                if(running == null && planned.isNotEmpty()) vm.training.begin(planned)
+                onNavigateToTab(1)
+            }
+        }
+        item {
+            Text("Ernährung",style=MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(9.dp))
+            MacroPanel(profile,todayFoodLogs) { vm.resetNutritionDateToToday(); onNavigateToTab(3) }
+        }
+        item {
+            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                SmallStat(Modifier.weight(1f),"Schritte", if (healthSummary.hasPermissions) "%,d".format(stepsToday) else "–",
+                    if (healthSummary.hasPermissions) "Ziel 8.000" else "Verbinden",stepsToday.toFloat()/stepGoal) {
+                    if (healthSummary.hasPermissions || !healthSummary.isAvailable) vm.refreshHealthConnect(true) else onConnectHealth()
                 }
-                Surface(
-                    onClick = { showExceptionDialog = true },
-                    shape = RoundedCornerShape(99.dp),
-                    color = SurfaceAlt
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Icon(Icons.Default.Shield, contentDescription = null, tint = MutedText, modifier = Modifier.size(13.dp))
-                        Text("Krank / Urlaub", style = MaterialTheme.typography.bodySmall, color = MutedText)
-                    }
+                SmallStat(Modifier.weight(1f),"Wasser","%.2f l".format(todayWaterL),"+ 250 ml",todayWaterL*1000/profile.waterGoalMl.coerceAtLeast(1)) {
+                    vm.addWater(250, today.toString())
                 }
             }
         }
-
         item {
+            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                SmallStat(Modifier.weight(1f),"Gewicht","%.1f kg".format(latestWeight),
+                    if (trend.isEmpty()) "Eintragen" else "7 Tage · Ø %.1f kg".format(avg),null) { showWeighDialog=true }
+                SmallStat(Modifier.weight(1f),"Training","$activeTrainingDays30 Tage","Letzte 30 Tage",null) { onNavigateToTab(4) }
+            }
+        }
+        item {
+            val left = profile.targetProtein - todayFoodLogs.sumOf { it.protein.toDouble() }.roundToInt()
             McCard {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    weekDays.forEachIndexed { idx, d ->
-                        val isToday = d == today
-                        val isTrainingDay = d.dayOfWeek.value in scheduleCfg.trainingDays
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                dayShorts[idx],
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isToday) AccentGreen else MutedText
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isToday) AccentGreen else Color.Transparent),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    d.dayOfMonth.toString(),
-                                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isToday) DarkBg else OnBgColor,
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(4.dp)
-                                    .clip(RoundedCornerShape(99.dp))
-                                    .background(if (isTrainingDay) AccentGreen else Color.Transparent)
-                            )
-                        }
-                    }
+                Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Kicker("Tagesfokus",AccentGreen)
+                    Text(when {
+                        dayExceptions.any { it.date == today.toString() } -> "Heute hast du eine Pause eingetragen."
+                        running != null -> "Dein Training ist gespeichert. Du kannst direkt weitermachen."
+                        done.isNotEmpty() -> "Heute schon ${finished.count { it.date == today.toString() }} Sätze geschafft. Schau dir deinen Fortschritt an."
+                        left > 0 && todayFoodLogs.isNotEmpty() -> "Noch $left g Protein bis zu deinem Tagesziel."
+                        else -> "Diese Woche stehen ${scheduleCfg.trainingDays.size} Trainingstage im Kalender."
+                    })
                 }
             }
         }
-
         item {
-            val splitDays = allTemplates
-                .filter { it.splitType == profile.activeSplit }
-                .map { it.dayCode to it.dayTitle }
-                .distinct()
-                .sortedBy { it.first }
-            val nextTraining = WorkoutScheduleManager.nextScheduledTraining(today, scheduleCfg, splitDays)
-            val splitInfo = SplitPresetCatalog.findByCode(profile.activeSplit)
-
-            McCard {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { onNavigateToTab(1) }
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            if (nextTraining?.third == true) "HEUTE GEPLANT" else "NÄCHSTES TRAINING",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (nextTraining?.third == true) AccentGreen else MutedText
-                        )
-                        Text(
-                            nextTraining?.second?.second ?: splitInfo.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = OnBgColor
-                        )
-                        Text(
-                            if (nextTraining != null && !nextTraining.third) {
-                                "${WorkoutScheduleManager.dayFullName(nextTraining.first.dayOfWeek.value)} • ${scheduleCfg.daysSummary()}"
-                            } else {
-                                "${scheduleCfg.daysSummary()}${if (scheduleCfg.eveningReminderEnabled) " • Vorabend ${scheduleCfg.formattedTime()}" else ""}"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedText
-                        )
-                    }
-                    FilledTonalButton(
-                        onClick = { showScheduleDialog = true },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text("Tage", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
+            Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                Text("${streak.streakDays} Tage aktiv",Modifier.weight(1f),color=MutedText)
+                TextButton(onClick={showExceptionDialog=true}) { Text("Krank / Urlaub") }
             }
         }
+    }
+}
 
-        item {
-            Text("ÜBERSICHT", style = MaterialTheme.typography.labelSmall, color = MutedText)
-        }
-
-        item {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                McCard(
-                    modifier = Modifier
-                        .weight(1f)
-                        .aspectRatio(1f)
-                        .clickable { onNavigateToTab(1) }
-                ) {
-                    Column(
-                        Modifier.fillMaxSize().padding(15.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Schritte", style = MaterialTheme.typography.titleMedium, color = OnBgColor)
-                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MutedText, modifier = Modifier.size(16.dp))
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            McXpBar(
-                                progress = stepsToday.toFloat() / stepGoal.toFloat(),
-                                color = AccentGreen,
-                                height = 6.dp
-                            )
-                            Text(
-                                if (healthSummary.distanceKm > 0.05f) "${"%.1f".format(healthSummary.distanceKm)} km · Ziel 8.000" else "Ziel 8.000",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MutedText
-                            )
-                        }
-
-                        Text(
-                            "$stepsToday",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = OnBgColor
-                        )
-                    }
-                }
-
-                McCard(
-                    modifier = Modifier
-                        .weight(1f)
-                        .aspectRatio(1f)
-                        .clickable { onNavigateToTab(3) }
-                ) {
-                    val kcalProgress = (todayKcal.toFloat() / profile.targetCalories.coerceAtLeast(1)).coerceIn(0f, 1f)
-                    val ringTrack = SurfaceAlt
-                    val ringFill = if (todayKcal > profile.targetCalories * 1.05f) AccentRed else AccentGreen
-
-                    Column(
-                        Modifier.fillMaxSize().padding(15.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Kalorien", style = MaterialTheme.typography.titleMedium, color = OnBgColor)
-                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MutedText, modifier = Modifier.size(16.dp))
-                        }
-
-                        Box(
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(modifier = Modifier.size(76.dp), contentAlignment = Alignment.Center) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val strokeW = 6.5.dp.toPx()
-                                    val inset = strokeW / 2f + 2.dp.toPx()
-                                    val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
-                                    drawArc(
-                                        color = ringTrack,
-                                        startAngle = 140f,
-                                        sweepAngle = 260f,
-                                        useCenter = false,
-                                        topLeft = Offset(inset, inset),
-                                        size = arcSize,
-                                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                                    )
-                                    if (kcalProgress > 0f) {
-                                        drawArc(
-                                            color = ringFill,
-                                            startAngle = 140f,
-                                            sweepAngle = 260f * kcalProgress,
-                                            useCenter = false,
-                                            topLeft = Offset(inset, inset),
-                                            size = arcSize,
-                                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                                        )
-                                    }
-                                }
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("$todayKcal", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, color = OnBgColor)
-                                    Text("/ ${profile.targetCalories}", style = MaterialTheme.typography.labelSmall, color = MutedText)
-                                }
-                            }
-                        }
-
-                        Text(
-                            "Wasser ${"%.1f".format(todayWaterL)} L",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedText
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                McCard(
-                    modifier = Modifier
-                        .weight(1f)
-                        .aspectRatio(1f)
-                        .clickable { showWeighDialog = true }
-                ) {
-                    Column(
-                        Modifier.fillMaxSize().padding(15.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Gewicht", style = MaterialTheme.typography.titleMedium, color = OnBgColor)
-                            Text("+ Log", style = MaterialTheme.typography.labelMedium, color = AccentGreen)
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            for (rowIdx in 0..2) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    for (colIdx in 0..9) {
-                                        val idx = rowIdx * 10 + colIdx
-                                        val cell = last30Cells.getOrNull(idx)
-                                        val hasW = cell != null && cell.date.toString() in weightDates30
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(RoundedCornerShape(2.5.dp))
-                                                .background(if (hasW) AccentBlue else SurfaceAlt)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Text(
-                            "${"%.1f".format(latestWeight)} kg",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = OnBgColor
-                        )
-                    }
-                }
-
-                McCard(
-                    modifier = Modifier
-                        .weight(1f)
-                        .aspectRatio(1f)
-                        .clickable { onNavigateToTab(1) }
-                ) {
-                    Column(
-                        Modifier.fillMaxSize().padding(15.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Workouts", style = MaterialTheme.typography.titleMedium, color = OnBgColor)
-                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MutedText, modifier = Modifier.size(16.dp))
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            for (rowIdx in 0..2) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    for (colIdx in 0..9) {
-                                        val idx = rowIdx * 10 + colIdx
-                                        val cell = last30Cells.getOrNull(idx)
-                                        val active = cell != null && (cell.hasStrength || cell.hasCardio)
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(RoundedCornerShape(2.5.dp))
-                                                .background(if (active) AccentGreen else SurfaceAlt)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Text(
-                            "$activeTrainingDays30 / 30d",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = OnBgColor
-                        )
-                    }
-                }
-            }
-        }
-
-        // Fitdays & Health Connect Karte (alle Körper-, Aktivitäts-, Wasser-, Herz- & Schlafdaten)
-        item {
+@Composable
+fun BodyMeasurements(vm:ApexViewModel,healthSummary:HealthSummary,onConnectHealth:()->Unit) {
             McCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
@@ -624,6 +379,4 @@ fun TodayDashboardScreen(
                     }
                 }
             }
-        }
-    }
 }

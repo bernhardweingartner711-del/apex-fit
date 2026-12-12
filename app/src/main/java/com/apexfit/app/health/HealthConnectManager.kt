@@ -540,30 +540,35 @@ class HealthConnectManager(private val context: Context) {
         }
     }
 
-    suspend fun writeWorkoutSession(title: String, durationMinutes: Long = 45L, isCardio: Boolean = false) {
-        val client = clientOrNull() ?: return
+    suspend fun writeWorkoutSession(title: String, start: Long, end: Long, activity: String? = null): Boolean {
+        val client = clientOrNull() ?: return false
         val granted = runCatching { client.permissionController.getGrantedPermissions() }.getOrDefault(emptySet())
-        if (HealthPermission.getWritePermission(ExerciseSessionRecord::class) !in granted) return
-        runCatching {
-            val now = Instant.now()
+        if (HealthPermission.getWritePermission(ExerciseSessionRecord::class) !in granted || end <= start) return false
+        return runCatching {
+            val now = Instant.ofEpochMilli(end)
             val offset = ZoneId.systemDefault().rules.getOffset(now)
-            val exType = if (isCardio) {
-                ExerciseSessionRecord.EXERCISE_TYPE_RUNNING
-            } else {
-                ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING
+            val exType = when (activity) {
+                null -> ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING
+                "Radfahren" -> ExerciseSessionRecord.EXERCISE_TYPE_BIKING
+                "Incline Walk" -> ExerciseSessionRecord.EXERCISE_TYPE_WALKING
+                "Laufen" -> ExerciseSessionRecord.EXERCISE_TYPE_RUNNING
+                "Rudergerät" -> ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE
+                "Stairmaster" -> ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING_MACHINE
+                "HIIT" -> ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING
+                else -> ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT
             }
             client.insertRecords(
                 listOf(
                     ExerciseSessionRecord(
                         title = title,
                         exerciseType = exType,
-                        startTime = now.minus(durationMinutes.coerceAtLeast(1L), ChronoUnit.MINUTES),
-                        startZoneOffset = offset,
+                        startTime = Instant.ofEpochMilli(start),
+                        startZoneOffset = ZoneId.systemDefault().rules.getOffset(Instant.ofEpochMilli(start)),
                         endTime = now,
                         endZoneOffset = offset
                     )
                 )
             )
-        }
+        }.isSuccess
     }
 }

@@ -115,6 +115,11 @@ object WorkoutScheduleManager {
         scheduleNextEveningAlarm(context, clean)
     }
 
+    fun useSuggestedDays(context: Context, split: String) {
+        val recommended = suggestedSchedulesForSplit(split).first()
+        saveConfig(context,scheduleState.value.copy(trainingDays=recommended.daysOfWeek))
+    }
+
     fun suggestedSchedulesForSplit(splitCode: String): List<SplitScheduleSuggestion> {
         return when (SplitPresetCatalog.findByCode(splitCode).daysPerWeek) {
             2 -> listOf(

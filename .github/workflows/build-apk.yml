@@ -39,15 +39,8 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build Debug APK
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          if [ -n "$GEMINI_API_KEY" ]; then
-            gradle assembleDebug -PGEMINI_API_KEY="$GEMINI_API_KEY" -PAPEX_BUILD_ID="${{ github.run_number }}" --stacktrace
-          else
-            gradle assembleDebug -PAPEX_BUILD_ID="${{ github.run_number }}" --stacktrace
-          fi
+      - name: Test and build APK
+        run: gradle testDebugUnitTest assembleDebug -PAPEX_BUILD_ID="${{ github.run_number }}" --stacktrace
 
       - name: Prepare & Verify APK Signature
         run: |

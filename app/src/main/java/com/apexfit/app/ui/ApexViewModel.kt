@@ -3,6 +3,9 @@ package com.apexfit.app.ui
 import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.room.withTransaction
+import com.apexfit.app.domain.WorkoutRules
+import com.apexfit.app.domain.WorkoutScheduleManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.apexfit.app.data.*
@@ -37,11 +40,22 @@ data class RestTimerState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class ApexViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
-    private val dao = ApexDatabase.getInstance(application).dao()
+    private val db = ApexDatabase.getInstance(application)
+    private val dao = db.dao()
     val healthManager = HealthConnectManager(application)
     private val timerNotifier = RestTimerNotifier(application)
 
+    private val _today = MutableStateFlow(LocalDate.now())
+    val today = _today.asStateFlow()
     private val todayStr: String get() = LocalDate.now().toString()
+    fun checkDate() {
+        val old = _today.value
+        val now = LocalDate.now()
+        if (old != now) {
+            _today.value = now
+            if (_selectedNutritionDate.value == old) _selectedNutritionDate.value = now
+        }
+    }
 
     private val _selectedNutritionDate = MutableStateFlow(LocalDate.now())
     val selectedNutritionDate: StateFlow<LocalDate> = _selectedNutritionDate.asStateFlow()
@@ -62,7 +76,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     val recentFoodLogs: StateFlow<List<FoodLogEntity>> = dao.observeRecentFoodLogs()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val todayFoodLogs: StateFlow<List<FoodLogEntity>> = dao.observeFoodLogsByDate(todayStr)
+    val todayFoodLogs: StateFlow<List<FoodLogEntity>> = _today.flatMapLatest { dao.observeFoodLogsByDate(it.toString()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val selectedDateFoodLogs: StateFlow<List<FoodLogEntity>> = _selectedNutritionDate
@@ -93,10 +107,10 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     val shoppingList: StateFlow<List<ShoppingItemEntity>> = dao.observeShoppingList()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val todayWaterLogs: StateFlow<List<WaterLogEntity>> = dao.observeWaterByDate(todayStr)
+    val todayWaterLogs: StateFlow<List<WaterLogEntity>> = _today.flatMapLatest { dao.observeWaterByDate(it.toString()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val todayCaffeineLogs: StateFlow<List<CaffeineLogEntity>> = dao.observeCaffeineByDate(todayStr)
+    val todayCaffeineLogs: StateFlow<List<CaffeineLogEntity>> = _today.flatMapLatest { dao.observeCaffeineByDate(it.toString()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val weightLogs: StateFlow<List<WeightLogEntity>> = dao.observeWeightLogs()
@@ -105,7 +119,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     val supplements: StateFlow<List<SupplementItemEntity>> = dao.observeSupplements()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val todaySupplementChecks: StateFlow<List<SupplementCheckEntity>> = dao.observeSupplementChecksByDate(todayStr)
+    val todaySupplementChecks: StateFlow<List<SupplementCheckEntity>> = _today.flatMapLatest { dao.observeSupplementChecksByDate(it.toString()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val cardioLogs: StateFlow<List<CardioLogEntity>> = dao.observeCardioLogs()
@@ -139,10 +153,27 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
     private var timerJob: Job? = null
+    val training = WorkoutStore(db, viewModelScope, healthManager, ::runTimer) { _statusBanner.value = it }
+    private var beforeFocus: Pair<String,List<WorkoutTemplateEntity>>? = null
+    val hasUndo = MutableStateFlow(false)
+    private var syncing = false
+    private var seeded = false
+    override fun onCleared() {
+        RestTimerNotifier.onCancelRequested = null
+        super.onCleared()
+    }
 
     init {
+        RestTimerNotifier.onCancelRequested = { stopRestTimer() }
+        viewModelScope.launch {
+            while (true) {
+                checkDate()
+                delay(30_000)
+            }
+        }
         viewModelScope.launch {
             seedAndUpgradeIfNeeded()
+            seeded = true
             refreshHealthConnect()
         }
         viewModelScope.launch {
@@ -153,7 +184,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                 allWorkoutSets,
                 cardioLogs
             ) { prof, foods, waters, sets, cardio ->
-                val kcalLeft = prof.targetCalories - foods.sumOf { it.calories }
+                val kcalLeft = WorkoutRules.goalForDay(prof, WorkoutScheduleManager.scheduleState.value.trainingDays, date = LocalDate.now()).targetCalories - foods.sumOf { it.calories }
                 val protLeft = prof.targetProtein - foods.sumOf { it.protein.toDouble() }.roundToInt()
                 val waterMl = waters.sumOf { it.amountMl }
                 val streak = HabitStreakEngine.calculateForgeStreak(
@@ -241,7 +272,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         ).filter { it.name.lowercase() !in existingCatNames }
         if (extraVTaperCatalog.isNotEmpty()) dao.insertExercises(extraVTaperCatalog)
 
-        val existingTemplates = dao.observeTemplates().first()
+        val existingTemplates = dao.currentTemplates()
         val existingSplitTypes = existingTemplates.map { it.splitType }.toSet()
         val missingExtraTemplates = SplitPresetCatalog.extraSplitTemplates()
             .filter { it.splitType !in existingSplitTypes }
@@ -249,14 +280,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
             dao.insertTemplates(missingExtraTemplates)
         }
 
-        // Einmalige Migration: altes 68-Saetze-UL_4X-Preset durch neuen V-Taper-Plan (58 Saetze) ersetzen
-        val migPrefs = appContext.getSharedPreferences("apex_split_migrations", Context.MODE_PRIVATE)
-        if (!migPrefs.getBoolean("ul4x_vtaper_v415_done", false)) {
-            val oldUl4x = dao.observeTemplates().first().filter { it.splitType == "UL_4X" }
-            oldUl4x.forEach { dao.deleteTemplate(it) }
-            dao.insertTemplates(SplitPresetCatalog.templatesForSplit("UL_4X"))
-            migPrefs.edit().putBoolean("ul4x_vtaper_v414_done", true).apply()
-        }
+        // Never replace an existing plan on startup. New presets are seeded above.
         val existingRecipes = dao.getRecipesOnce()
         if (existingRecipes.isEmpty()) {
             dao.insertRecipes(SeedData.defaultRecipes())
@@ -279,38 +303,33 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
      * automatisch per Katch-McArdle (Magermasse / KFA) an, sobald neue Werte vorliegen.
      */
     fun refreshHealthConnect(showFeedbackBanner: Boolean = false) {
+        checkDate()
+        if (syncing || !seeded) return
+        syncing = true
         viewModelScope.launch {
+            try {
             val summary = healthManager.readTodaySummary()
             _healthSummary.value = summary
 
-            val currentProf = dao.observeProfile().first() ?: profile.value
-            val latestWeight = summary.latestWeightKg?.takeIf { it > 30f } ?: currentProf.weightKg
-            val hasNewWeight = summary.latestWeightKg != null && summary.latestWeightKg > 30f
+            val currentProf = dao.currentProfile() ?: profile.value
+            val latestSample = summary.recentExternalWeights.maxByOrNull { it.timestampMillis }
+            val local = dao.observeWeightLogs().first().firstOrNull()
+            val latestWeight = if (latestSample != null && latestSample.weightKg > 30f &&
+                latestSample.timestampMillis > (local?.timestampMillis ?: 0L))
+                latestSample.weightKg else local?.weightKg ?: currentProf.weightKg
+            val hasNewWeight = latestWeight != currentProf.weightKg
             val syncedHeight = summary.heightCm?.takeIf { it in 100..240 } ?: currentProf.heightCm
 
             val existingWeights = dao.observeWeightLogs().first()
-            val existingDates = existingWeights.map { it.date }.toMutableSet()
-
             for (sample in summary.recentExternalWeights) {
                 if (sample.weightKg <= 30f) continue
-                if (sample.dateStr == todayStr) {
-                    val todayEntry = existingWeights.firstOrNull { it.date == todayStr }
-                    if (todayEntry == null) {
-                        dao.insertWeightLog(WeightLogEntity(date = todayStr, weightKg = sample.weightKg))
-                        existingDates.add(todayStr)
-                    } else if (abs(todayEntry.weightKg - sample.weightKg) >= 0.05f) {
-                        dao.insertWeightLog(todayEntry.copy(weightKg = sample.weightKg))
-                    }
-                } else if (sample.dateStr !in existingDates) {
-                    dao.insertWeightLog(WeightLogEntity(date = sample.dateStr, weightKg = sample.weightKg))
-                    existingDates.add(sample.dateStr)
+                val entry = existingWeights.firstOrNull { it.date == sample.dateStr }
+                if (entry == null) {
+                    dao.insertWeightLog(WeightLogEntity(date = sample.dateStr, weightKg = sample.weightKg, timestampMillis = sample.timestampMillis))
+                } else if (sample.timestampMillis > entry.timestampMillis && abs(entry.weightKg - sample.weightKg) >= 0.05f) {
+                    dao.updateWeight(entry.copy(weightKg = sample.weightKg, timestampMillis = sample.timestampMillis))
                 }
             }
-
-            if (hasNewWeight && todayStr !in existingDates) {
-                dao.insertWeightLog(WeightLogEntity(date = todayStr, weightKg = latestWeight))
-            }
-
             if (summary.leanBodyMassKg != null || summary.bodyFatPercent != null || hasNewWeight || syncedHeight != currentProf.heightCm) {
                 val autoCalc = NutritionCalculator.calculate(
                     weightKg = latestWeight,
@@ -318,7 +337,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                     age = currentProf.age,
                     isMale = currentProf.isMale,
                     activityMultiplier = currentProf.activityMultiplier,
-                    goalPhase = currentProf.goalPhase,
+                    goalPhase = currentProf.goalPhase, performanceOffsetKcal = currentProf.adaptiveOffset,
                     leanBodyMassKg = summary.leanBodyMassKg,
                     bodyFatPercent = summary.bodyFatPercent
                 )
@@ -331,7 +350,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
 
                 if (changed) {
                     dao.upsertProfile(
-                        currentProf.copy(
+                        (dao.currentProfile() ?: currentProf).copy(
                             weightKg = latestWeight,
                             heightCm = syncedHeight,
                             targetCalories = autoCalc.targetCalories,
@@ -352,46 +371,84 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                     summary.statusMessage
                 }
             }
+            } finally { syncing = false }
         }
     }
 
-    fun startRestTimer(seconds: Int, exerciseName: String) {
+    private fun runTimer(until: Long, exerciseName: String) {
         timerJob?.cancel()
-        _restTimer.value = RestTimerState(true, seconds, seconds, exerciseName)
+        if (until <= System.currentTimeMillis()) {
+            _restTimer.value = RestTimerState()
+            timerNotifier.cancel()
+            return
+        }
         timerJob = viewModelScope.launch {
-            var left = seconds
-            while (left > 0) {
-                _restTimer.value = _restTimer.value.copy(isRunning = true, remainingSeconds = left)
-                timerNotifier.showRunning(left, exerciseName)
-                delay(1000L)
-                left--
+            fun left() = ((until - System.currentTimeMillis() + 999) / 1000).toInt().coerceAtLeast(0)
+            val total = left()
+            while (left() > 0) {
+                val remaining = left()
+                _restTimer.value = RestTimerState(true, remaining, total, exerciseName)
+                timerNotifier.showRunning(remaining, exerciseName)
+                delay(1000)
             }
-            _restTimer.value = RestTimerState(false, 0, seconds, exerciseName)
+            _restTimer.value = RestTimerState()
             timerNotifier.showFinished(exerciseName)
         }
     }
-
+    fun startRestTimer(seconds: Int, exerciseName: String) {
+        val end = System.currentTimeMillis() + 1000L * seconds
+        runTimer(end, exerciseName)
+        training.setDeadline(end)
+    }
     fun adjustRestTimer(deltaSeconds: Int) {
         val current = _restTimer.value
-        if (!current.isRunning) return
-        startRestTimer((current.remainingSeconds + deltaSeconds).coerceAtLeast(5), current.exerciseName)
+        if (current.isRunning) startRestTimer((current.remainingSeconds + deltaSeconds).coerceIn(5,600),current.exerciseName)
     }
-
     fun stopRestTimer() {
-        timerJob?.cancel()
-        _restTimer.value = RestTimerState()
-        timerNotifier.cancel()
+        runTimer(0,"")
+        training.setDeadline(0)
     }
 
-    fun setActiveSplit(splitType: String) {
+    fun setActiveSplit(splitType: String) = applyPlan(splitType, "")
+
+    fun applyPlan(splitType: String, prompt: String) {
         viewModelScope.launch {
-            val hasSplitTemplates = dao.observeTemplates().first().any { it.splitType == splitType }
-            if (!hasSplitTemplates) {
-                val extra = SplitPresetCatalog.templatesForSplit(splitType)
-                if (extra.isNotEmpty()) dao.insertTemplates(extra)
+            val current = dao.currentProfile() ?: profile.value
+            val rows = dao.currentTemplates().filter { it.splitType == splitType }
+            if (rows.isEmpty()) { _statusBanner.value = "Kein Trainingstag verfügbar"; return@launch }
+            val changed = WorkoutRules.focus(rows, prompt)
+            if (current.activeSplit == splitType && changed == rows) {
+                _statusBanner.value = "Plan unverändert"
+                return@launch
             }
-            dao.upsertProfile(profile.value.copy(activeSplit = splitType))
-            _statusBanner.value = "Split gewechselt: ${SplitPresetCatalog.displayNameFor(splitType)}"
+            db.withTransaction {
+                if (changed != rows) dao.updateTemplates(changed)
+                if (current.activeSplit != splitType) dao.upsertProfile(current.copy(activeSplit = splitType))
+            }
+            beforeFocus = current.activeSplit to rows
+            hasUndo.value = true
+            val cfg = WorkoutScheduleManager.scheduleState.value
+            val days = SplitPresetCatalog.findByCode(splitType).daysPerWeek
+            if (cfg.trainingDays.size != days) {
+                _statusBanner.value = "Split gespeichert · Wähle $days Trainingstage unter Einstellungen"
+            } else _statusBanner.value = "Trainingsplan gespeichert"
+        }
+    }
+
+    fun undoPlan() {
+        val (split, rows) = beforeFocus ?: return
+        viewModelScope.launch {
+            db.withTransaction {
+                val prior = rows.associateBy { it.id }
+                val matching = dao.currentTemplates().filter { it.id in prior }.map {
+                    it.copy(targetSets = prior.getValue(it.id).targetSets)
+                }
+                dao.updateTemplates(matching)
+                dao.currentProfile()?.let { dao.upsertProfile(it.copy(activeSplit = split)) }
+            }
+            beforeFocus = null
+            hasUndo.value = false
+            _statusBanner.value = "Planänderung rückgängig gemacht"
         }
     }
 
@@ -412,32 +469,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun applyAiTrainingCoachPlan(focusPrompt: String) {
-        viewModelScope.launch {
-            val activeSplit = profile.value.activeSplit
-            val currentSplitTemplates = workoutTemplates.value.filter { it.splitType == activeSplit }
-            if (currentSplitTemplates.isEmpty()) return@launch
-            val lower = focusPrompt.lowercase()
-            val focusGroups = buildSet {
-                if (lower.contains("rücken") || lower.contains("ruecken") || lower.contains("lat") || lower.isBlank()) addAll(listOf("Latissimus", "Oberer Rücken", "Hintere Schulter"))
-                if (lower.contains("trizeps") || lower.contains("arm") || lower.isBlank()) add("Trizeps")
-                if (lower.contains("unterarm") || lower.contains("griff")) add("Unterarm & Griffkraft")
-                if (lower.contains("bizeps")) add("Bizeps")
-                if (lower.contains("schulter")) addAll(listOf("Seitliche Schulter", "Vordere Schulter"))
-                if (lower.contains("brust")) addAll(listOf("Brust", "Obere Brust"))
-            }
-            val reduceGroups = buildSet {
-                if (lower.contains("weniger quad") || lower.contains("quads") || lower.isBlank()) add("Quads")
-            }
-            currentSplitTemplates.forEach { tmpl ->
-                when {
-                    tmpl.muscleGroup in reduceGroups && tmpl.targetSets > 1 -> dao.updateTemplate(tmpl.copy(targetSets = tmpl.targetSets - 1))
-                    tmpl.muscleGroup in focusGroups && tmpl.targetSets < 3 -> dao.updateTemplate(tmpl.copy(targetSets = tmpl.targetSets + 1))
-                }
-            }
-            _statusBanner.value = "Satzvolumen angepasst"
-        }
-    }
+    fun applyAiTrainingCoachPlan(focusPrompt: String) = applyPlan(profile.value.activeSplit, focusPrompt)
 
     fun swapExerciseInTemplate(template: WorkoutTemplateEntity, replacement: ExerciseCatalogEntity) {
         viewModelScope.launch {
@@ -466,13 +498,6 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun logWorkoutSet(template: WorkoutTemplateEntity, setNumber: Int, weight: Float, reps: Int, rir: Int, autoStartRestSeconds: Int = 120) {
-        viewModelScope.launch {
-            dao.insertWorkoutSet(WorkoutSetEntity(date = todayStr, splitType = template.splitType, dayCode = template.dayCode, exerciseName = template.exerciseName, setNumber = setNumber, weight = weight, unit = template.unit, reps = reps, rir = rir))
-            healthManager.writeWorkoutSession("APEX FIT – ${template.dayTitle} (${template.exerciseName})")
-            startRestTimer(autoStartRestSeconds, template.exerciseName)
-        }
-    }
 
     fun updateWorkoutSet(set: WorkoutSetEntity) { viewModelScope.launch { dao.updateWorkoutSet(set) } }
     fun deleteWorkoutSet(set: WorkoutSetEntity) { viewModelScope.launch { dao.deleteWorkoutSet(set) } }
@@ -480,7 +505,8 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     fun logCardio(activityType: String, durationMinutes: Int, distanceKm: Float, caloriesBurned: Int, avgHeartRate: Int, notes: String) {
         viewModelScope.launch {
             dao.insertCardioLog(CardioLogEntity(date = todayStr, activityType = activityType, durationMinutes = durationMinutes, distanceKm = distanceKm, caloriesBurned = caloriesBurned, avgHeartRate = avgHeartRate, notes = notes.trim()))
-            healthManager.writeWorkoutSession("APEX FIT Cardio – $activityType", durationMinutes.toLong(), isCardio = true)
+            val end = System.currentTimeMillis()
+            healthManager.writeWorkoutSession("APEX FIT Cardio – $activityType", end - durationMinutes * 60_000L, end, activityType)
             _statusBanner.value = "Cardio gespeichert"
         }
     }
@@ -525,6 +551,8 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     fun addSupplement(name: String, dosage: String) { viewModelScope.launch { dao.insertSupplement(SupplementItemEntity(name = name.trim(), dosage = dosage.trim())) } }
     fun deleteSupplement(item: SupplementItemEntity) { viewModelScope.launch { dao.deleteSupplement(item) } }
 
+    fun calorieOffset(profile:UserProfileEntity,weights:List<WeightLogEntity>,foods:List<FoodLogEntity>,exceptions:List<DayExceptionEntity>) =
+        WorkoutRules.adaptive(profile,weights,foods,exceptions)
     fun logWeight(weightKg: Float) {
         viewModelScope.launch {
             dao.insertWeightLog(WeightLogEntity(date = todayStr, weightKg = weightKg))
@@ -536,7 +564,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                 age = prof.age,
                 isMale = prof.isMale,
                 activityMultiplier = prof.activityMultiplier,
-                goalPhase = prof.goalPhase,
+                goalPhase = prof.goalPhase, performanceOffsetKcal = prof.adaptiveOffset,
                 leanBodyMassKg = summary.leanBodyMassKg,
                 bodyFatPercent = summary.bodyFatPercent
             )
@@ -607,10 +635,20 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearImportedRecipe() { _importedRecipe.value = null }
-    fun addRecipeToShoppingList(recipe: RecipeEntity) { }
+    fun addRecipeToShoppingList(recipe: RecipeEntity) {
+        viewModelScope.launch {
+            val entries = recipe.ingredientsList().map { ShoppingItemEntity(ingredient = it, sourceRecipe = recipe.title) }
+            dao.insertShoppingItems(entries)
+            _statusBanner.value = "${entries.size} Zutaten auf der Einkaufsliste"
+        }
+    }
     fun toggleShoppingItem(item: ShoppingItemEntity) { viewModelScope.launch { dao.updateShoppingItem(item.copy(isChecked = !item.isChecked)) } }
     fun clearCheckedShoppingItems() { viewModelScope.launch { dao.clearCheckedShoppingItems() } }
-    fun addManualShoppingItem(text: String) { }
+    fun addManualShoppingItem(text: String) {
+        if (text.isNotBlank()) viewModelScope.launch {
+            dao.insertShoppingItems(listOf(ShoppingItemEntity(ingredient = text.trim(), sourceRecipe = "Manuell")))
+        }
+    }
 
     fun lookupBarcode(barcode: String) {
         viewModelScope.launch {

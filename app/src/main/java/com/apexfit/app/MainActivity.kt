@@ -9,6 +9,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.apexfit.app.domain.WorkoutRules
+import com.apexfit.app.domain.AiTrainingCoachEngine
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -72,6 +77,10 @@ class MainActivity : ComponentActivity() {
                 onPrimary = Color(0xFF09090C),
                 secondary = palette.accentBlue,
                 onSecondary = Color(0xFF09090C),
+                secondaryContainer = palette.surfaceAlt,
+                onSecondaryContainer = palette.onBg,
+                primaryContainer = palette.accentGreen.copy(alpha = .14f),
+                onPrimaryContainer = palette.accentGreen,
                 background = palette.darkBg,
                 surface = palette.cardBg,
                 surfaceVariant = palette.surfaceAlt,
@@ -174,6 +183,7 @@ private fun MiniGeminiDialog(
     todayProteinG: Float,
     todayCaffeineMg: Int,
     healthSummary: HealthSummary,
+    report: String,
     onApplySplitProposal: (LocalSplitProposal) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -204,9 +214,11 @@ private fun MiniGeminiDialog(
         }
     }
 
-    val contextSummary = remember(profile, todayKcal, todayProteinG, todayCaffeineMg, healthSummary) {
-        "Split: ${profile.activeSplit}, Gewicht: ${profile.weightKg} kg, Ziel: ${profile.targetCalories} kcal. Heute: $todayKcal kcal, ${todayProteinG.roundToInt()} g Proteine, ${todayCaffeineMg} mg Koffein."
-    }
+    var share by remember { mutableStateOf(false) }
+    val contextSummary = if (share) {
+        "Split ${profile.activeSplit}, Gewicht ${profile.weightKg} kg, Ziel ${profile.targetCalories} kcal. Heute $todayKcal kcal, ${todayProteinG.roundToInt()} g Protein, $todayCaffeineMg mg Koffein. " +
+            "Schlaf ${healthSummary.lastSleepHours ?: "unbekannt"}. $report"
+    } else "Keine persönlichen Daten freigegeben. Keine Werte erfinden."
 
     fun sendQuestion(rawQuestion: String) {
         val q = rawQuestion.trim()
@@ -215,12 +227,11 @@ private fun MiniGeminiDialog(
         inputText = ""
         isThinking = true
         val proposal = detectLocalSplitProposal(q)
-        val wantsDirect = q.lowercase().contains("wechsel") || q.lowercase().contains("änder") || q.lowercase().contains("stell")
         val history = messages.dropLast(1).map { it.role to it.fullText }
         scope.launch {
             val replyText = NutritionAiService.askFitnessCoachAssistant(q, contextSummary, history)
-            if (wantsDirect && proposal != null) onApplySplitProposal(proposal)
-            messages.add(MiniChatMessage("assistant", replyText, if (wantsDirect) null else proposal, animateTyping = true))
+            share = false
+            messages.add(MiniChatMessage("assistant", replyText, proposal, animateTyping = true))
             isThinking = false
         }
     }
@@ -242,7 +253,8 @@ private fun MiniGeminiDialog(
                     OutlinedTextField(
                         value = keyDraft,
                         onValueChange = { keyDraft = it },
-                        label = { Text("AIza...") },
+                        label = { Text("API-Key") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -285,7 +297,7 @@ private fun MiniGeminiDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("MINI-GEMINI", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = AccentGreen, style = MaterialTheme.typography.titleSmall)
+                        Text("COACH", fontWeight = FontWeight.Bold, color = AccentGreen)
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = if (hasLiveKey) AccentGreen.copy(alpha = 0.16f) else AccentAmber.copy(alpha = 0.16f),
@@ -310,7 +322,10 @@ private fun MiniGeminiDialog(
                 }
 
                 HorizontalDivider(color = CardBorder.copy(alpha = 0.35f))
-
+                Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                    Checkbox(checked=share,onCheckedChange={share=it})
+                    Text("Trainingsverlauf, Körpergewicht, Schlaf und Ernährung für diese Anfrage mit Gemini teilen",style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f))
+                }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -385,7 +400,8 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var pending by remember { mutableStateOf<LocalSplitProposal?>(null) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showSplitPickerDialog by remember { mutableStateOf(false) }
     var showScheduleDialog by remember { mutableStateOf(false) }
@@ -446,7 +462,37 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
     val healthSummary by vm.healthSummary.collectAsState()
     val restTimer by vm.restTimer.collectAsState()
     val statusBanner by vm.statusBanner.collectAsState()
-
+    val session by vm.training.active.collectAsState()
+    val schedule by WorkoutScheduleManager.scheduleState.collectAsState()
+    val today by vm.today.collectAsState()
+    val dayProfile = WorkoutRules.goalForDay(profile,schedule.trainingDays,today)
+    val result by vm.training.recap.collectAsState()
+    result?.let { summary ->
+        AlertDialog(onDismissRequest={vm.training.recap.value=null},containerColor=CardBg,
+            title={Text("Training geschafft",color=AccentGreen)},text={
+                Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Kicker(summary.title)
+                    Text(elapsed(summary.seconds),fontSize=34.sp,fontWeight=FontWeight.Bold)
+                    Text("${summary.sets} Sätze  ·  ${summary.reps} Wiederholungen")
+                    Text("${summary.kg.roundToInt()} kg Trainingsvolumen")
+                    Text("${summary.records} neue Gewichtsrekorde",color=AccentGreen)
+                }
+            },confirmButton={Button(onClick={vm.training.recap.value=null;selectedTab=3}){Text("Fortschritt ansehen")}},
+            dismissButton={TextButton(onClick={vm.training.recap.value=null;selectedTab=0}){Text("Fertig")}})
+    }
+    pending?.let { p ->
+        val split = p.newSplitCode ?: profile.activeSplit
+        val report = AiTrainingCoachEngine.analyzeSplit(templates.filter { it.splitType==split },p.focusPrompt.orEmpty())
+        AlertDialog(onDismissRequest={pending=null},containerColor=CardBg,title={Text("Planänderung prüfen")},text={
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text(SplitPresetCatalog.displayNameFor(split),color=AccentGreen)
+                Text(report.analysisText)
+                if (report.focusMuscles.isNotEmpty() || report.deprioritizedMuscles.isNotEmpty()) report.proposedChanges.forEach { Text(it) }
+                Text("Du kannst die letzte Änderung im Trainingsplan zurücknehmen.",color=MutedText)
+            }
+        },confirmButton={Button(onClick={vm.applyPlan(split,p.focusPrompt.orEmpty());pending=null;showMiniGemini=false}){Text("Übernehmen")}},
+            dismissButton={TextButton(onClick={pending=null}){Text("Abbrechen")}})
+    }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(statusBanner) {
@@ -525,6 +571,7 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
             confirmButton = {
                 Button(onClick = {
                     vm.setActiveSplit(onboardingSplit)
+                    WorkoutScheduleManager.useSuggestedDays(context,onboardingSplit)
                     onboardingPrefs.edit()
                         .putBoolean("perms_asked", true)
                         .putBoolean("split_setup_v412_done", true)
@@ -543,6 +590,7 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
             dismissButton = {
                 TextButton(onClick = {
                     vm.setActiveSplit(onboardingSplit)
+                    WorkoutScheduleManager.useSuggestedDays(context,onboardingSplit)
                     onboardingPrefs.edit()
                         .putBoolean("perms_asked", true)
                         .putBoolean("split_setup_v412_done", true)
@@ -632,15 +680,22 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
 
     if (showMiniGemini) {
         MiniGeminiDialog(
-            profile = profile,
+            profile = dayProfile,
+            report = remember(allSets,templates,weightLogs,profile,today) {
+                val past = allSets.filter { it.date in today.minusDays(28).toString()..today.toString() }
+                val split = templates.filter { it.splitType==profile.activeSplit }
+                val byName = past.groupBy { it.exerciseName }
+                val details = split.distinctBy { it.exerciseName }.take(30).joinToString("\n") { ex ->
+                    val log = byName[ex.exerciseName].orEmpty().take(6).joinToString { "${it.date} ${it.weight}${it.unit}×${it.reps}" }
+                    "${ex.exerciseName}, ${ex.targetSets} Sätze geplant, letzte Sätze $log"
+                }
+                "Letzte 28 Tage, ${past.size} Sätze. Gewichtsverlauf ${weightLogs.distinctBy { it.date }.take(7).map { it.weightKg }}. $details"
+            },
             todayKcal = todayFoodLogs.sumOf { it.calories },
             todayProteinG = todayFoodLogs.sumOf { it.protein.toDouble() }.toFloat(),
             todayCaffeineMg = todayCaffeineLogs.sumOf { it.amountMg },
             healthSummary = healthSummary,
-            onApplySplitProposal = { p ->
-                p.newSplitCode?.let { vm.setActiveSplit(it) }
-                p.focusPrompt?.let { vm.applyAiTrainingCoachPlan(it) }
-            },
+            onApplySplitProposal = { p -> showMiniGemini=false; pending=p },
             onDismiss = { showMiniGemini = false }
         )
     }
@@ -693,7 +748,8 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                     if (needsAccessMsg != null) {
                         Text(needsAccessMsg, style = MaterialTheme.typography.bodySmall, color = AccentAmber)
                         OutlinedTextField(
-                            value = tokenDraft,
+                                value = tokenDraft,
+                                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                             onValueChange = { tokenDraft = it },
                             label = { Text("GitHub Token (optional bei privatem Repo)") },
                             singleLine = true,
@@ -811,12 +867,13 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.clickable { runUpdateCheck(openDialogOnResult = true) }
                         ) {
+                            ApexMark()
                             Text(
                                 text = buildAnnotatedString {
                                     withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = OnBgColor, letterSpacing = 1.2.sp)) {
                                         append("APEX")
                                     }
-                                    withStyle(SpanStyle(fontWeight = FontWeight.Light, color = AccentGreen, letterSpacing = 1.2.sp)) {
+                                    withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = AccentGreen, letterSpacing = 1.2.sp)) {
                                         append(" FIT")
                                     }
                                 },
@@ -853,7 +910,7 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                                 shape = CircleShape,
                                 color = SurfaceAlt,
                                 border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)),
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.size(44.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(Icons.Default.Settings, contentDescription = "Einstellungen", tint = MutedText, modifier = Modifier.size(17.dp))
@@ -868,6 +925,15 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
         },
         bottomBar = {
             Column {
+                if(session!=null && selectedTab!=1) {
+                    Surface(onClick={selectedTab=1},color=AccentGreen,contentColor=DarkBg) {
+                        Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Icon(Icons.Default.PlayArrow,null)
+                            Text("Training fortsetzen",Modifier.weight(1f),fontWeight=FontWeight.Bold)
+                            if(restTimer.isRunning) Text("Pause  " + elapsed(restTimer.remainingSeconds.toLong()))
+                        }
+                    }
+                }
                 HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.07f))
                 NavigationBar(
                     containerColor = DarkBg,
@@ -911,7 +977,7 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
             when (selectedTab) {
                 0 -> TodayDashboardScreen(
                     vm = vm,
-                    profile = profile,
+                    profile = dayProfile,
                     todayFoodLogs = todayFoodLogs,
                     recentFoodLogs = recentFoodLogs,
                     todayWaterLogs = todayWaterLogs,
@@ -940,7 +1006,7 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                 )
                 2 -> NutritionHubScreen(
                     vm = vm,
-                    profile = profile,
+                    profile = WorkoutRules.goalForDay(profile,schedule.trainingDays,selectedDate),
                     selectedDate = selectedDate,
                     foodLogs = selectedDateFoodLogs,
                     waterLogs = selectedDateWaterLogs,
@@ -959,7 +1025,8 @@ fun ApexFitApp(vm: ApexViewModel = viewModel()) {
                     allSets = allSets,
                     dayExceptions = dayExceptions,
                     recentFoodLogs = recentFoodLogs,
-                    healthSummary = healthSummary
+                    healthSummary = healthSummary,
+                    onConnectHealth = { healthPermLauncher.launch(vm.healthManager.requiredPermissions) }
                 )
             }
         }

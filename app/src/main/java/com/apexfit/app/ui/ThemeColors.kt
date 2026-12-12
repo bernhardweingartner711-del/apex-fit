@@ -61,6 +61,12 @@ enum class ApexThemeId(
     val subtitle: String,
     val palette: ApexPalette
 ) {
+    VOLT(
+        "VOLT", "Volt", "Volt · Carbon & Limette", "Graphit, frisches Limettengrün und Gletscherblau",
+        ApexPalette(Color(0xFF0A0C0D), Color(0xFF15181A), Color(0xFF202528), Color(0xFF2C3335),
+            Color(0xFFC4FA66), Color(0xFF86CFFF), Color(0xFFFFB876), Color(0xFFFF8886),
+            Color(0xFFF4F6F4), Color(0xFFABB3B5))
+    ),
     NOIR_GOLD_LILAC(
         prefKey = "NOIR_GOLD_LILAC",
         shortName = "Obsidian",
@@ -139,7 +145,7 @@ object ApexThemeState {
     private const val PREFS_NAME = "apex_theme_prefs_v41"
     private const val KEY_THEME = "selected_theme"
 
-    var activeTheme by mutableStateOf(ApexThemeId.NOIR_GOLD_LILAC)
+    var activeTheme by mutableStateOf(ApexThemeId.VOLT)
         private set
 
     val current: ApexPalette
@@ -147,8 +153,8 @@ object ApexThemeState {
 
     fun init(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val saved = prefs.getString(KEY_THEME, ApexThemeId.NOIR_GOLD_LILAC.prefKey)
-        activeTheme = ApexThemeId.entries.firstOrNull { it.prefKey == saved } ?: ApexThemeId.NOIR_GOLD_LILAC
+        val saved = prefs.getString(KEY_THEME, ApexThemeId.VOLT.prefKey)
+        activeTheme = ApexThemeId.entries.firstOrNull { it.prefKey == saved } ?: ApexThemeId.VOLT
     }
 
     fun select(context: Context, theme: ApexThemeId) {
@@ -302,16 +308,16 @@ fun ApexSegmentedControl(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (isSelected) SurfaceAlt else Color.Transparent)
+                    .background(if (isSelected) AccentGreen else Color.Transparent)
                     .clickable { onSelect(idx) }
-                    .padding(vertical = 8.dp, horizontal = 6.dp),
+                    .padding(vertical = 11.dp, horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) OnBgColor else MutedText,
+                    color = if (isSelected) DarkBg else MutedText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

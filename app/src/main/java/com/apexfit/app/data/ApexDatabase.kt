@@ -13,6 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExerciseCatalogEntity::class,
         WorkoutTemplateEntity::class,
         WorkoutSetEntity::class,
+        Session::class,
         FoodLogEntity::class,
         SavedFoodEntity::class,
         ComboMealEntity::class,
@@ -26,7 +27,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CardioLogEntity::class,
         DayExceptionEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class ApexDatabase : RoomDatabase() {
@@ -69,6 +70,19 @@ abstract class ApexDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN adaptiveOffset INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN workoutBonus INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE workout_templates ADD COLUMN restSeconds INTEGER NOT NULL DEFAULT 60")
+                db.execSQL("ALTER TABLE workout_templates ADD COLUMN partnerId INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE workout_sets ADD COLUMN sessionId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE workout_sets ADD COLUMN templateId INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE workout_sets ADD COLUMN muscle TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE TABLE sessions (id TEXT NOT NULL PRIMARY KEY, started INTEGER NOT NULL, ended INTEGER NOT NULL, title TEXT NOT NULL, plan TEXT NOT NULL, cursor INTEGER NOT NULL, restUntil INTEGER NOT NULL)")
+            }
+        }
+
         fun getInstance(context: Context): ApexDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -76,7 +90,7 @@ abstract class ApexDatabase : RoomDatabase() {
                     ApexDatabase::class.java,
                     "apex_fit_v2_db"
                 )
-                    .addMigrations(MIGRATION_2_3)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

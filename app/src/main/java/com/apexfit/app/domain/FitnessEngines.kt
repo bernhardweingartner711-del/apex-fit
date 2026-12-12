@@ -40,8 +40,10 @@ object ProgressiveOverloadEngine {
         val unit = template.unit
         val step = template.weightStep
 
-        if (historyForExercise.isEmpty()) {
-            val starter = if (unit == "lbs") 45f else 20f
+        val completed = historyForExercise.filter { it.date < LocalDate.now().toString() }
+            .sortedByDescending { it.timestampMillis }
+        if (completed.isEmpty()) {
+            val starter = 0f
             return OverloadAdvice(
                 actionTitle = "BASISWERT SETZEN",
                 detail = "Erstes Logging: Wähle ein Gewicht für ${template.repMin}–${template.repMax} Wdh. mit 1–2 RIR.",
@@ -52,18 +54,21 @@ object ProgressiveOverloadEngine {
             )
         }
 
-        val lastDate = historyForExercise.first().date
-        val lastSessionSets = historyForExercise.filter { it.date == lastDate }
+        val sessions = completed.groupBy { it.sessionId.ifBlank { it.date } }.values
+            .filter { it.size >= template.targetSets }
+        val lastSessionSets = sessions.firstOrNull() ?: return OverloadAdvice(
+            "BASIS FESTIGEN", "Noch keine vollständige Einheit.",
+            convertWeight(completed.first().weight, completed.first().unit, unit), template.repMin, unit, 0xFF38BDF8
+        )
         val topWeight = lastSessionSets.maxOf { convertWeight(it.weight, it.unit, unit) }
         val minReps = lastSessionSets.minOf { it.reps }
         val avgRir = lastSessionSets.map { it.rir }.average()
-
-        val distinctDates = historyForExercise.map { it.date }.distinct().take(3)
-        val isPlateau = distinctDates.size == 3 && distinctDates.all { d ->
-            val sets = historyForExercise.filter { it.date == d }
-            val maxW = sets.maxOf { convertWeight(it.weight, it.unit, unit) }
-            maxW == topWeight && sets.minOf { it.reps } <= minReps
-        }
+        val latest = sessions.take(3)
+        val isPlateau = latest.size == 3 && topWeight > 0 &&
+            latest.all { day ->
+                day.size == lastSessionSets.size && day.all { convertWeight(it.weight, it.unit, unit) == topWeight }
+            } && latest.map { day -> day.map { it.reps }.sorted() }.distinct().size == 1 &&
+            latest.map { day -> day.sumOf { it.rir } }.distinct().size == 1
 
         return when {
             minReps >= template.repMax && avgRir >= 1.0 -> {
@@ -88,11 +93,11 @@ object ProgressiveOverloadEngine {
                 )
             }
             isPlateau -> {
-                val roundingStep = if (unit == "lbs") 5f else 2.5f
-                val resetWeight = ((topWeight * 0.9f) / roundingStep).roundToInt() * roundingStep
+                val roundingStep = step.coerceAtLeast(0.25f)
+                val resetWeight = ((topWeight * 0.9f) / roundingStep).roundToInt().coerceAtLeast(1) * roundingStep
                 OverloadAdvice(
-                    actionTitle = "PLATEAU ERKANNT: -10% RESET",
-                    detail = "3 Sessions ohne Progression bei $topWeight $unit. Heute Reset auf $resetWeight $unit für frischen Reiz.",
+                    actionTitle = "PLATEAU · ENTLASTUNG PRÜFEN",
+                    detail = "Drei gleiche Einheiten. Optionale leichtere Einheit mit $resetWeight $unit.",
                     suggestedWeight = resetWeight,
                     suggestedReps = template.repMax,
                     unit = unit,
@@ -134,72 +139,16 @@ data class AiTrainingCoachPlan(
 )
 
 object AiTrainingCoachEngine {
-    private val backGroups = setOf("Latissimus", "Oberer Rücken", "Hintere Schulter")
-    private val quadGroups = setOf("Quads")
-    private val tricepsGroups = setOf("Trizeps")
-
-    fun analyzeSplit(
-        splitTemplates: List<WorkoutTemplateEntity>,
-        focusPrompt: String
-    ): AiTrainingCoachPlan {
-        val lower = focusPrompt.lowercase()
-        val wantsBack = lower.contains("rücken") || lower.contains("ruecken") || lower.contains("lat") || lower.contains("back") || lower.isBlank()
-        val wantsTriceps = lower.contains("trizeps") || lower.contains("triceps") || lower.contains("arm") || lower.isBlank()
-        val wantsForearms = lower.contains("unterarm") || lower.contains("griff") || lower.contains("grip")
-        val wantsBiceps = lower.contains("bizeps") || lower.contains("biceps")
-        val wantsShoulders = lower.contains("schulter") || lower.contains("seitheben") || lower.contains("delt")
-        val wantsChest = lower.contains("brust") || lower.contains("chest")
-        val cutQuads = lower.contains("weniger quad") || lower.contains("weniger bein") || lower.contains("quads") || lower.isBlank()
-
-        val focusGroups = buildSet {
-            if (wantsBack) addAll(backGroups)
-            if (wantsTriceps) addAll(tricepsGroups)
-            if (wantsForearms) add("Unterarm & Griffkraft")
-            if (wantsBiceps) add("Bizeps")
-            if (wantsShoulders) {
-                add("Seitliche Schulter")
-                add("Vordere Schulter")
-            }
-            if (wantsChest) {
-                add("Brust")
-                add("Obere Brust")
-            }
-        }
-
-        val deprioritizedGroups = buildSet {
-            if (cutQuads) addAll(quadGroups)
-            if (lower.contains("weniger brust") && !wantsChest) add("Brust")
-        }
-
-        val quadSets = splitTemplates.filter { it.muscleGroup in quadGroups }.sumOf { it.targetSets }
-        val backSets = splitTemplates.filter { it.muscleGroup in backGroups }.sumOf { it.targetSets }
-        val tricepsSets = splitTemplates.filter { it.muscleGroup in tricepsGroups }.sumOf { it.targetSets }
-
-        val changes = mutableListOf<String>()
-        for (tmpl in splitTemplates) {
-            when {
-                tmpl.muscleGroup in deprioritizedGroups && tmpl.targetSets > 1 -> {
-                    changes.add("• ${tmpl.exerciseName} (${tmpl.muscleGroup}): Sätze ${tmpl.targetSets} → ${tmpl.targetSets - 1}")
-                }
-                tmpl.muscleGroup in focusGroups && tmpl.targetSets < 3 -> {
-                    changes.add("• ${tmpl.exerciseName} (${tmpl.muscleGroup}): Sätze ${tmpl.targetSets} → ${tmpl.targetSets + 1}")
-                }
-            }
-        }
-
-        if (wantsTriceps && tricepsSets < 4) {
-            changes.add("• Extra Trizeps-Isolationssatz (2 Sätze) in den Plan einfügen")
-        }
-
-        val headline = "Fokus: ${focusGroups.joinToString(", ").ifBlank { "Rücken & Trizeps" }}"
-        val analysis = "Aktuell: $quadSets Quad-Sätze, $backSets Rückensätze und $tricepsSets Trizeps-Sätze."
-
+    fun analyzeSplit(splitTemplates: List<WorkoutTemplateEntity>, focusPrompt: String): AiTrainingCoachPlan {
+        val plan = WorkoutRules.focus(splitTemplates, focusPrompt)
+        val diffs = splitTemplates.zip(plan).filter { (a,b) -> a.targetSets != b.targetSets }
         return AiTrainingCoachPlan(
-            summaryHeadline = headline,
-            analysisText = analysis,
-            focusMuscles = focusGroups.toList(),
-            deprioritizedMuscles = deprioritizedGroups.toList(),
-            proposedChanges = if (changes.isEmpty()) listOf("• Plan ist bereits passend ausgerichtet.") else changes
+            summaryHeadline = "${diffs.size} Änderungen im Plan",
+            analysisText = "${splitTemplates.sumOf { it.targetSets }} → ${plan.sumOf { it.targetSets }} Sätze pro Woche",
+            focusMuscles = diffs.filter { it.first.targetSets < it.second.targetSets }.map { it.first.muscleGroup }.distinct(),
+            deprioritizedMuscles = diffs.filter { it.first.targetSets > it.second.targetSets }.map { it.first.muscleGroup }.distinct(),
+            proposedChanges = diffs.map { (a,b) -> "${a.dayCode} · ${a.exerciseName}   ${a.targetSets} → ${b.targetSets}" }
+                .ifEmpty { listOf("Keine passende Übung gefunden oder Satzgrenze erreicht.") }
         )
     }
 }
@@ -270,8 +219,10 @@ object ProgressAnalytics {
         for ((_, exSets) in byExercise) {
             val byDate = exSets.groupBy { it.date }.entries.sortedBy { it.key }
             if (byDate.size >= 2) {
-                val firstBest = byDate.first().value.maxOf { ProgressiveOverloadEngine.estimate1RM(it.weight, it.reps) }
-                val latestBest = byDate.last().value.maxOf { ProgressiveOverloadEngine.estimate1RM(it.weight, it.reps) }
+                fun estimate(s: WorkoutSetEntity) = ProgressiveOverloadEngine.estimate1RM(
+                    ProgressiveOverloadEngine.convertWeight(s.weight, s.unit, "kg"), s.reps)
+                val firstBest = byDate.first().value.maxOf { estimate(it) }
+                val latestBest = byDate.last().value.maxOf { estimate(it) }
                 if (firstBest > 1f) {
                     deltas.add(((latestBest - firstBest) / firstBest) * 100f)
                 }
@@ -462,7 +413,8 @@ object AdaptiveCheckInEngine {
         weightLogs: List<WeightLogEntity>,
         profile: UserProfileEntity,
         strengthTrendPercent: Float? = null,
-        hasActiveException: Boolean = false
+        hasActiveException: Boolean = false,
+        today: LocalDate = LocalDate.now()
     ): WeeklyCheckInAdvice {
         if (hasActiveException) {
             return WeeklyCheckInAdvice(
@@ -486,9 +438,13 @@ object AdaptiveCheckInEngine {
             )
         }
 
-        val sorted = weightLogs.sortedByDescending { it.date }
-        val recent7 = sorted.take(7)
-        val prev7 = sorted.drop(7).take(7).ifEmpty { listOf(sorted.last()) }
+        val sorted = weightLogs.sortedByDescending { it.timestampMillis }.distinctBy { it.date }
+        val recent7 = sorted.filter { it.date in today.minusDays(6).toString()..today.toString() }
+        val prev7 = sorted.filter { it.date in today.minusDays(13).toString()..today.minusDays(7).toString() }
+        if (recent7.size < 3 || prev7.size < 3) return WeeklyCheckInAdvice(
+            recent7.takeIf { it.isNotEmpty() }?.map { it.weightKg }?.average()?.toFloat(), null, null, 0,
+            "Gewichtstrend im Aufbau", "Je drei Wiegetage in zwei aufeinanderfolgenden Wochen nötig."
+        )
 
         val currentAvg = recent7.map { it.weightKg }.average().toFloat()
         val prevAvg = prev7.map { it.weightKg }.average().toFloat()

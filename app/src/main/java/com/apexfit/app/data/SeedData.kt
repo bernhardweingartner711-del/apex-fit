@@ -18,7 +18,8 @@ object SeedData {
         "Waden",
         "Bizeps",
         "Trizeps",
-        "Unterarm & Griffkraft"
+        "Unterarm & Griffkraft",
+        "Bauch"
     )
 
     val mealCategories = listOf(

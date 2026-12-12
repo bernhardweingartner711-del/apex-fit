@@ -87,7 +87,7 @@ object NutritionAiService {
 
     fun effectiveApiKey(): String {
         if (savedUserApiKey.isNotBlank()) return savedUserApiKey
-        return BuildConfig.GEMINI_API_KEY.trim()
+        return ""
     }
 
     fun hasActiveApiKey(): Boolean = effectiveApiKey().isNotBlank()

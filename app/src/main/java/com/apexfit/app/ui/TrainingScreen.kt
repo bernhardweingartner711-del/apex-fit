@@ -2,6 +2,9 @@ package com.apexfit.app.ui
 
 import android.content.Context
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.apexfit.app.domain.WorkoutRules
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
@@ -84,7 +87,7 @@ private val englishToGermanExerciseTerms = listOf(
     "legs" to listOf("bein", "kniebeuge", "quads", "hamstrings")
 )
 
-private fun matchesExerciseSearch(ex: ExerciseCatalogEntity, query: String): Boolean {
+internal fun matchesExerciseSearch(ex: ExerciseCatalogEntity, query: String): Boolean {
     val q = query.trim().lowercase()
     if (q.isEmpty()) return true
     val target = "${ex.name} ${ex.muscleGroup} ${ex.equipment}".lowercase()
@@ -112,20 +115,30 @@ fun TrainingOverloadScreen(
     val prefs = remember { context.getSharedPreferences("apex_focus_onboarding", Context.MODE_PRIVATE) }
     val alreadyAskedFocus = remember { prefs.getBoolean("asked_muscle_focus", false) }
 
-    DisposableEffect(vm) {
-        RestTimerNotifier.onCancelRequested = { vm.stopRestTimer() }
-        onDispose { RestTimerNotifier.onCancelRequested = null }
+    val session by vm.training.active.collectAsState()
+    val canUndo by vm.hasUndo.collectAsState()
+    val currentDate by vm.today.collectAsState()
+    var arrangeRows by remember { mutableStateOf<List<WorkoutTemplateEntity>?>(null) }
+    var customDay by remember { mutableStateOf<Pair<String,String>?>(null) }
+    var deleting by remember { mutableStateOf<WorkoutTemplateEntity?>(null) }
+    arrangeRows?.let { rows -> ArrangeDialog(rows,{arrangeRows=null}) { vm.training.arrange(it); arrangeRows=null } }
+    deleting?.let { target ->
+        AlertDialog(onDismissRequest={deleting=null},title={Text("Übung entfernen?")},
+            text={Text("${target.exerciseName} wird aus diesem Tag entfernt. Der Verlauf bleibt erhalten.")},
+            confirmButton={TextButton(onClick={vm.removeTemplateExercise(target);deleting=null}) {Text("Entfernen")}},
+            dismissButton={TextButton(onClick={deleting=null}) {Text("Abbrechen")}})
     }
 
     var showFocusOnboarding by remember { mutableStateOf(!alreadyAskedFocus) }
     val selectableFocusMuscles = remember {
         listOf("Rücken", "Schultern", "Trizeps", "Bizeps", "Brust", "Unterarm & Griffkraft", "Beine")
     }
-    val chosenFocusSet = remember { mutableStateListOf("Rücken", "Schultern", "Trizeps") }
+    val chosenFocusSet = remember { mutableStateListOf<String>() }
 
     val activeSplit = profile.activeSplit
-    var showWeeklyVolume by remember { mutableStateOf(false) }
+
     var showAiCoachDialog by remember { mutableStateOf(false) }
+    var focusDraft by remember { mutableStateOf("Mehr Rücken, Schultern & Trizeps") }
     var showCardioDialog by remember { mutableStateOf(false) }
     var showSplitPicker by remember { mutableStateOf(false) }
     var showScheduleDialog by remember { mutableStateOf(false) }
@@ -134,12 +147,13 @@ fun TrainingOverloadScreen(
 
     val splitTemplates = templates.filter { it.splitType == activeSplit }
     val days = splitTemplates.map { it.dayCode to it.dayTitle }.distinct().sortedBy { it.first }
-    val expandedDays = remember(activeSplit, days) {
+    val preferred = WorkoutScheduleManager.assignedDayForWeekday(currentDate.dayOfWeek.value,scheduleCfg,days)?.first ?: days.firstOrNull()?.first
+    val expandedDays = remember(activeSplit, days, preferred) {
         mutableStateMapOf<String, Boolean>().apply {
-            days.forEachIndexed { idx, (code, _) -> put(code, idx == 0) }
+            days.forEach { (code, _) -> put(code, code == preferred) }
         }
     }
-    val weeklyVolume = remember(splitTemplates) { ProgressAnalytics.weeklyVolumeByMuscle(splitTemplates) }
+
 
     var swapTargetTemplate by remember { mutableStateOf<WorkoutTemplateEntity?>(null) }
     var editTemplateTarget by remember { mutableStateOf<WorkoutTemplateEntity?>(null) }
@@ -149,13 +163,13 @@ fun TrainingOverloadScreen(
     var addExerciseDayTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showCreateCustomExercise by remember { mutableStateOf(false) }
 
-    val todayStr = LocalDate.now().toString()
+    val todayStr = currentDate.toString()
     val cutoff7 = LocalDate.now().minusDays(6).toString()
     val weekCardio = cardioLogs.filter { it.date >= cutoff7 }
     val weekCardioMin = weekCardio.sumOf { it.durationMinutes }
     val weekCardioKcal = weekCardio.sumOf { it.caloriesBurned }
 
-    if (showFocusOnboarding) {
+    if (showFocusOnboarding && session == null) {
         AlertDialog(
             onDismissRequest = {
                 prefs.edit().putBoolean("asked_muscle_focus", true).apply()
@@ -166,7 +180,7 @@ fun TrainingOverloadScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Welche Muskelgruppen möchtest du stärker trainieren? Das Satzvolumen wird entsprechend angepasst.",
+                        "Welche Muskeln möchtest du stärker trainieren? Du siehst alle Änderungen vor dem Speichern.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MutedText
                     )
@@ -187,7 +201,8 @@ fun TrainingOverloadScreen(
                     prefs.edit().putBoolean("asked_muscle_focus", true).apply()
                     showFocusOnboarding = false
                     if (chosenFocusSet.isNotEmpty()) {
-                        vm.applyAiTrainingCoachPlan("Mehr ${chosenFocusSet.joinToString(", ")}, weniger Quads")
+                        focusDraft = "Mehr " + chosenFocusSet.joinToString(", ")
+                        showAiCoachDialog = true
                     }
                 }) { Text("Volumen anpassen") }
             },
@@ -332,16 +347,16 @@ fun TrainingOverloadScreen(
     }
 
     if (showAiCoachDialog) {
-        var focusPrompt by remember { mutableStateOf("Mehr Rücken, Schultern & Trizeps, weniger Quads") }
+        var focusPrompt by remember { mutableStateOf(focusDraft) }
         val plan: AiTrainingCoachPlan = remember(splitTemplates, focusPrompt) {
             AiTrainingCoachEngine.analyzeSplit(splitTemplates, focusPrompt)
         }
         AlertDialog(
             onDismissRequest = { showAiCoachDialog = false },
             containerColor = CardBg,
-            title = { Text("Trainings-KI", color = AccentGreen) },
+            title = { Text("Fokus anpassen", color = AccentGreen) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = focusPrompt,
                         onValueChange = { focusPrompt = it },
@@ -496,7 +511,11 @@ fun TrainingOverloadScreen(
             },
             confirmButton = {
                 Button(onClick = {
-                    vm.updateWorkoutSet(s.copy(weight = wStr.replace(",", ".").toFloatOrNull() ?: s.weight, reps = rStr.toIntOrNull() ?: s.reps, rir = rirStr.toIntOrNull() ?: s.rir))
+                    val newW = wStr.replace(",", ".").toFloatOrNull() ?: return@Button
+                    val newR = rStr.toIntOrNull() ?: return@Button
+                    val newRir = rirStr.toIntOrNull() ?: return@Button
+                    if (newW !in 0f..3000f || newR !in 1..999 || newRir !in 0..10) return@Button
+                    vm.updateWorkoutSet(s.copy(weight = newW, reps = newR, rir = newRir))
                     editSetTarget = null
                 }) { Text("Speichern") }
             },
@@ -569,6 +588,7 @@ fun TrainingOverloadScreen(
         var minStr by remember(tmpl) { mutableStateOf(tmpl.repMin.toString()) }
         var maxStr by remember(tmpl) { mutableStateOf(tmpl.repMax.toString()) }
         var noteText by remember(tmpl) { mutableStateOf(tmpl.setupNote) }
+        var rest by remember(tmpl) { mutableStateOf(tmpl.restSeconds.toString()) }
         AlertDialog(
             onDismissRequest = { editTemplateTarget = null },
             containerColor = CardBg,
@@ -581,12 +601,15 @@ fun TrainingOverloadScreen(
                         OutlinedTextField(value = maxStr, onValueChange = { maxStr = it }, label = { Text("Max") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                     }
                     OutlinedTextField(value = noteText, onValueChange = { noteText = it }, label = { Text("Notiz") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(rest,{rest=it},label={Text("Pause in Sekunden · 0 bis 600")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
                 }
             },
             confirmButton = {
                 Button(onClick = {
-                    vm.updateTemplateTargets(tmpl, setsStr.toIntOrNull() ?: tmpl.targetSets, minStr.toIntOrNull() ?: tmpl.repMin, maxStr.toIntOrNull() ?: tmpl.repMax)
-                    vm.updateExerciseSetupNote(tmpl, noteText)
+                    val lo=(minStr.toIntOrNull() ?: tmpl.repMin).coerceIn(1,30)
+                    vm.training.arrange(listOf(tmpl.copy(targetSets=(setsStr.toIntOrNull() ?: tmpl.targetSets).coerceIn(1,8),
+                        repMin=lo,repMax=(maxStr.toIntOrNull() ?: tmpl.repMax).coerceIn(lo,35),
+                        setupNote=noteText.trim(),restSeconds=(rest.toIntOrNull() ?: tmpl.restSeconds).coerceIn(0,600))))
                     editTemplateTarget = null
                 }) { Text("Speichern") }
             },
@@ -672,6 +695,7 @@ fun TrainingOverloadScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
+                    customDay = dayCode to dayTitle
                     addExerciseDayTarget = null
                     showCreateCustomExercise = true
                 }) { Text("+ Eigene") }
@@ -685,7 +709,7 @@ fun TrainingOverloadScreen(
         var muscle by remember { mutableStateOf(SeedData.allMuscleGroups.first()) }
         var equip by remember { mutableStateOf("Maschine") }
         var unit by remember { mutableStateOf("kg") }
-        val targetDay = days.firstOrNull() ?: ("1" to "Tag 1")
+        val targetDay = customDay ?: days.firstOrNull() ?: ("1" to "Tag 1")
 
         AlertDialog(
             onDismissRequest = { showCreateCustomExercise = false },
@@ -716,32 +740,20 @@ fun TrainingOverloadScreen(
         )
     }
 
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        if (restTimer.isRunning) {
-            item {
-                McCard(containerColor = AccentGreen.copy(alpha = 0.12f), borderColor = AccentGreen.copy(alpha = 0.45f)) {
-                    Row(Modifier.padding(14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        val min = restTimer.remainingSeconds / 60
-                        val sec = restTimer.remainingSeconds % 60
-                        Column(Modifier.weight(1f)) {
-                            Text("SATZPAUSE", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
-                            Text("%d:%02d · ${restTimer.exerciseName}".format(min, sec), style = MaterialTheme.typography.titleMedium, color = OnBgColor)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { vm.adjustRestTimer(-15) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("-15s") }
-                            TextButton(onClick = { vm.adjustRestTimer(+15) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("+15s") }
-                            IconButton(onClick = { vm.stopRestTimer() }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.Stop, contentDescription = "Abbrechen", tint = AccentRed, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                }
-            }
+    val running = session
+    if (running != null) {
+        LiveWorkout(vm,running,allSets,catalog,restTimer,{editSetTarget=it},{infoAndChartTarget=it},
+            { t,w -> warmupTarget=t.exerciseName to (w to t.unit) })
+        return
+    }
+    LazyColumn(contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        item { SectionTitle("Training", "${days.size} Tage  ·  ${splitTemplates.sumOf { it.targetSets }} Sätze pro Woche") }
+        val pick = splitTemplates.filter { it.dayCode == preferred }
+        if(pick.isNotEmpty()) item {
+            SessionBanner("Schnellstart",pick.first().dayTitle,
+                "${pick.size} Übungen  ·  ${pick.sumOf { it.targetSets }} Sätze","Training starten") { vm.training.begin(pick) }
         }
-
+        if (canUndo) item { TextButton(onClick={vm.undoPlan()}) { Text("Letzte Planänderung zurücknehmen") } }
         // Aktiver Trainingsplan + Trainingstage & Erinnerung
         item {
             val activeSplitInfo = SplitPresetCatalog.findByCode(activeSplit)
@@ -807,14 +819,8 @@ fun TrainingOverloadScreen(
                         }
                     }
 
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(SplitPresetCatalog.allSplits, key = { it.code }) { opt ->
-                            ApexPillChip(
-                                label = opt.shortLabel,
-                                selected = activeSplit == opt.code,
-                                onClick = { vm.setActiveSplit(opt.code) }
-                            )
-                        }
+                    if (days.size != scheduleCfg.trainingDays.size) TextButton(onClick={showScheduleDialog=true}) {
+                        Text("${days.size} Trainingstage im Kalender auswählen",color=AccentAmber)
                     }
                 }
             }
@@ -849,40 +855,8 @@ fun TrainingOverloadScreen(
             }
         }
 
-        // Wochenvolumen
         item {
-            val maxMuscleSets = (weeklyVolume.maxOfOrNull { it.second } ?: 10).coerceAtLeast(8).toFloat()
-            McCard {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth().clickable { showWeeklyVolume = !showWeeklyVolume },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("Wochenvolumen", style = MaterialTheme.typography.titleSmall, color = OnBgColor)
-                            Text("${splitTemplates.sumOf { it.targetSets }} Arbeitssätze gesamt", style = MaterialTheme.typography.bodySmall, color = MutedText)
-                        }
-                        Icon(
-                            if (showWeeklyVolume) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = null,
-                            tint = MutedText
-                        )
-                    }
-                    if (showWeeklyVolume) {
-                        HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.06f))
-                        weeklyVolume.forEach { (muscle, sets) ->
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(muscle, style = MaterialTheme.typography.bodySmall, color = OnBgColor)
-                                    Text("$sets Sätze", style = MaterialTheme.typography.bodySmall, color = MutedText)
-                                }
-                                McXpBar(progress = sets / maxMuscleSets, color = AccentGreen, height = 5.dp)
-                            }
-                        }
-                    }
-                }
-            }
+            Text("Deine Trainingstage",style=MaterialTheme.typography.titleLarge)
         }
 
         items(days, key = { it.first }) { (dayCode, dayTitle) ->
@@ -929,32 +903,24 @@ fun TrainingOverloadScreen(
                     if (isExpanded) {
                         HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.06f))
 
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(onClick = { addExerciseDayTarget = dayCode to dayTitle }, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Übung hinzufügen", style = MaterialTheme.typography.labelLarge)
-                            }
-                            FilledTonalButton(onClick = { vm.startRestTimer(120, dayTitle) }) {
-                                Icon(Icons.Default.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("2:00", style = MaterialTheme.typography.labelLarge)
-                            }
+                        Button(onClick={vm.training.begin(dayExercises)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
+                            Icon(Icons.Default.PlayArrow,null)
+                            Text("Einheit starten")
                         }
-
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                            TextButton(onClick={addExerciseDayTarget=dayCode to dayTitle}) { Text("+ Übung") }
+                            TextButton(onClick={arrangeRows=dayExercises}) { Text("Sortieren & Supersätze") }
+                        }
                         dayExercises.forEach { ex ->
                             val catItem = catalog.firstOrNull { it.name.equals(ex.exerciseName, ignoreCase = true) }
                             val visualType = catItem?.visualType ?: SeedData.visualTypeForMuscle(ex.muscleGroup)
                             val history = allSets.filter { it.exerciseName == ex.exerciseName }
-                            val todaySets = history.filter { it.date == todayStr }.sortedBy { it.setNumber }
+                            val todaySets = history.filter { it.date == todayStr && it.dayCode==ex.dayCode && it.splitType==ex.splitType }.sortedBy { it.setNumber }
                             val isPR = remember(history, todayStr, ex.unit) { ProgressAnalytics.isCurrentPR(history, todayStr, ex.unit) }
                             val advice = remember(history, ex.unit, ex.weightStep, ex.repMin, ex.repMax) {
                                 ProgressiveOverloadEngine.evaluate(ex, history)
                             }
 
-                            var weightInput by remember(advice) { mutableStateOf(advice.suggestedWeight.toString()) }
-                            var repsInput by remember(advice) { mutableStateOf(advice.suggestedReps.toString()) }
-                            var rirInput by remember { mutableStateOf("1") }
                             var hasExactPhoto by remember(ex.exerciseName) { mutableStateOf(false) }
                             var matchedPhotoTitle by remember(ex.exerciseName) { mutableStateOf("") }
 
@@ -965,7 +931,8 @@ fun TrainingOverloadScreen(
                                             Text(ex.exerciseName, style = MaterialTheme.typography.titleSmall, color = OnBgColor)
                                             Spacer(Modifier.height(2.dp))
                                             Text(
-                                                "${ex.muscleGroup} · ${ex.targetSets} × ${ex.repMin}–${ex.repMax}",
+                                                "${ex.targetSets} × ${ex.repMin}–${ex.repMax}  ·  ${ex.restSeconds} s Pause" +
+                                                    (WorkoutRules.partner(dayExercises,ex)?.let { "  ·  Supersatz mit ${it.exerciseName}" } ?: ""),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MutedText
                                             )
@@ -1036,7 +1003,7 @@ fun TrainingOverloadScreen(
                                             ) { Text("Tauschen", style = MaterialTheme.typography.bodySmall, color = MutedText) }
                                             TextButton(
                                                 onClick = {
-                                                    val w = weightInput.replace(",", ".").toFloatOrNull() ?: advice.suggestedWeight
+                                                    val w = advice.suggestedWeight
                                                     warmupTarget = ex.exerciseName to (w to ex.unit)
                                                 },
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
@@ -1046,50 +1013,11 @@ fun TrainingOverloadScreen(
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                             ) { Text("Sätze", style = MaterialTheme.typography.bodySmall, color = MutedText) }
                                         }
-                                        IconButton(onClick = { vm.removeTemplateExercise(ex) }, modifier = Modifier.size(28.dp)) {
+                                        IconButton(onClick = { deleting=ex }, modifier = Modifier.size(36.dp)) {
                                             Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = MutedText)
                                         }
                                     }
 
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        OutlinedTextField(
-                                            value = weightInput,
-                                            onValueChange = { weightInput = it },
-                                            label = { Text(ex.unit) },
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                            modifier = Modifier.weight(1f),
-                                            singleLine = true,
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        OutlinedTextField(
-                                            value = repsInput,
-                                            onValueChange = { repsInput = it },
-                                            label = { Text("Wdh.") },
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            modifier = Modifier.weight(0.85f),
-                                            singleLine = true,
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        OutlinedTextField(
-                                            value = rirInput,
-                                            onValueChange = { rirInput = it },
-                                            label = { Text("RIR") },
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            modifier = Modifier.weight(0.75f),
-                                            singleLine = true,
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        Button(
-                                            onClick = {
-                                                val w = weightInput.replace(",", ".").toFloatOrNull() ?: 0f
-                                                val r = repsInput.toIntOrNull() ?: 0
-                                                val rir = rirInput.toIntOrNull() ?: 1
-                                                if (r > 0) vm.logWorkoutSet(ex, todaySets.size + 1, w, r, rir)
-                                            },
-                                            shape = RoundedCornerShape(12.dp),
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
-                                        ) { Text("Log", style = MaterialTheme.typography.labelLarge) }
-                                    }
 
                                     if (todaySets.isNotEmpty()) {
                                         HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.06f))
@@ -1104,7 +1032,7 @@ fun TrainingOverloadScreen(
                                                     IconButton(onClick = { editSetTarget = s }, modifier = Modifier.size(26.dp)) {
                                                         Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp), tint = MutedText)
                                                     }
-                                                    IconButton(onClick = { vm.deleteWorkoutSet(s) }, modifier = Modifier.size(26.dp)) {
+                                                    IconButton(onClick = { vm.deleteWorkoutSet(s) }, modifier = Modifier.size(36.dp)) {
                                                         Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp), tint = MutedText)
                                                     }
                                                 }

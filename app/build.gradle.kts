@@ -16,10 +16,9 @@ android {
 
         val apexBuildNumber = (project.findProperty("APEX_BUILD_ID") as? String)?.toIntOrNull() ?: 0
         versionCode = apexBuildNumber.coerceAtLeast(10)
-        versionName = "4.15.$apexBuildNumber"
+        versionName = "5.0.$apexBuildNumber"
 
-        val geminiKey = project.findProperty("GEMINI_API_KEY") as? String ?: ""
-        buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey\"")
+        // Personal keys stay on the device. Never package a shared key.
         buildConfigField("int", "APEX_BUILD_NUMBER", "$apexBuildNumber")
     }
 
@@ -58,6 +57,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("androidx.core:core-ktx:1.15.0")
 
     val composeBom = platform("androidx.compose:compose-bom:2024.11.00")

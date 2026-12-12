@@ -63,6 +63,39 @@ interface ApexDao {
     @Delete
     suspend fun deleteWorkoutSet(set: WorkoutSetEntity)
 
+    @Query("SELECT * FROM workout_sets WHERE sessionId != :id")
+    suspend fun historicalSets(id: String): List<WorkoutSetEntity>
+
+    @Query("SELECT * FROM user_profile WHERE id = 1")
+    suspend fun currentProfile(): UserProfileEntity?
+
+    @Query("SELECT * FROM workout_templates")
+    suspend fun currentTemplates(): List<WorkoutTemplateEntity>
+
+    @Query("SELECT * FROM sessions WHERE ended=0 LIMIT 1")
+    fun observeActive(): Flow<Session?>
+
+    @Query("SELECT * FROM sessions WHERE ended=0 LIMIT 1")
+    suspend fun activeNow(): Session?
+
+    @Query("SELECT * FROM workout_sets WHERE sessionId=:id")
+    suspend fun sessionSets(id: String): List<WorkoutSetEntity>
+
+    @Insert
+    suspend fun start(session: Session)
+
+    @Update
+    suspend fun save(session: Session)
+
+    @Delete
+    suspend fun drop(session: Session)
+
+    @Update
+    suspend fun updateTemplates(rows: List<WorkoutTemplateEntity>)
+
+    @Update
+    suspend fun updateWeight(log: WeightLogEntity)
+
     // Food Logs
     @Query("SELECT * FROM food_logs WHERE date = :date ORDER BY id DESC")
     fun observeFoodLogsByDate(date: String): Flow<List<FoodLogEntity>>
@@ -70,7 +103,7 @@ interface ApexDao {
     @Query("SELECT * FROM food_logs WHERE date = :date")
     suspend fun getFoodLogsByDateOnce(date: String): List<FoodLogEntity>
 
-    @Query("SELECT * FROM food_logs ORDER BY date DESC, id DESC LIMIT 500")
+    @Query("SELECT * FROM food_logs WHERE date >= date('now','localtime','-365 days') ORDER BY date DESC, id DESC")
     fun observeRecentFoodLogs(): Flow<List<FoodLogEntity>>
 
     @Insert

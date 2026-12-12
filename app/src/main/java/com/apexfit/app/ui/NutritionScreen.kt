@@ -104,11 +104,11 @@ fun NutritionHubScreen(
         return
     }
 
-    var subTab by remember { mutableIntStateOf(0) } // Nur noch 0=Ernährung, 1=Rezepte (Einkauf & Meal-Prep € entfernt!)
+    var subTab by remember { mutableIntStateOf(0) }
 
     Column(Modifier.fillMaxSize()) {
         ApexSegmentedControl(
-            options = listOf("Tagesplan", "Rezepte (${recipes.size})"),
+            options = listOf("Heute", "Rezepte", "Einkauf", "Budget"),
             selectedIndex = subTab,
             onSelect = { subTab = it },
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -126,11 +126,12 @@ fun NutritionHubScreen(
                 supplementChecks = supplementChecks,
                 onOpenMeal = { code, title -> activeMealSubTab = code to title }
             )
-            1 -> RecipesAndShoppingScreen(
+            3 -> MealPrepBudgetScreen(vm)
+            1, 2 -> RecipesAndShoppingScreen(
                 vm = vm,
                 recipes = recipes,
                 shoppingList = shoppingList,
-                showShoppingOnly = false
+                showShoppingOnly = subTab == 2
             )
         }
     }
@@ -634,16 +635,18 @@ private fun NutritionOverviewContent(
         }
 
         item {
-            MciNutritionOverviewCard(
-                eatenKcal = totalKcal,
-                targetKcal = profile.targetCalories,
-                proteinG = totalProtein,
-                targetProteinG = profile.targetProtein,
-                carbsG = totalCarbs,
-                targetCarbsG = profile.targetCarbs,
-                fatG = totalFat,
-                targetFatG = profile.targetFat
-            )
+            MacroPanel(profile,foodLogs)
+            val recent by vm.recentFoodLogs.collectAsState()
+            val monday = selectedDate.minusDays(selectedDate.dayOfWeek.value - 1L)
+            val total = recent.filter { it.date in monday.toString()..monday.plusDays(6).toString() }.sumOf { it.calories }
+            val base by vm.profile.collectAsState()
+            val config by com.apexfit.app.domain.WorkoutScheduleManager.scheduleState.collectAsState()
+            val weekGoal = (0L..6L).sumOf { com.apexfit.app.domain.WorkoutRules.goalForDay(base,config.trainingDays,monday.plusDays(it)).targetCalories }
+            val left = weekGoal - total
+            Spacer(Modifier.height(12.dp))
+            Text("Wochenbudget  ·  ${kotlin.math.abs(left)} kcal ${if (left<0) "darüber" else "übrig"}", style=MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(7.dp))
+            McXpBar(total / weekGoal.coerceAtLeast(1).toFloat(),AccentGreen,segments=7)
         }
 
         item { Text("MAHLZEITEN", style = MaterialTheme.typography.labelMedium, color = MutedText) }

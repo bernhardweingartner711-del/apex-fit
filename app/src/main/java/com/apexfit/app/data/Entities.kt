@@ -20,6 +20,8 @@ data class UserProfileEntity(
     val caffeineLimitMg: Int = 400,
     val bedtimeHour: Int = 23,
     val bedtimeMinute: Int = 0,
+    val adaptiveOffset: Int = 0,
+    val workoutBonus: Int = 0,
     val activeSplit: String = "UL_GK" // UL_GK, PPL, PP_GK, GK_3X
 )
 
@@ -51,7 +53,9 @@ data class WorkoutTemplateEntity(
     val unit: String = "kg",
     val weightStep: Float = 2.5f,
     val setupNote: String = "",
-    val orderIndex: Int = 0
+    val orderIndex: Int = 0,
+    val restSeconds: Int = 60,
+    val partnerId: Long = 0
 )
 
 @Entity(tableName = "workout_sets")
@@ -66,7 +70,21 @@ data class WorkoutSetEntity(
     val unit: String = "kg",
     val reps: Int,
     val rir: Int,
+    val sessionId: String = "",
+    val templateId: Long = 0,
+    val muscle: String = "",
     val timestampMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "sessions")
+data class Session(
+    @PrimaryKey val id: String,
+    val started: Long,
+    val ended: Long = 0,
+    val title: String,
+    val plan: String,
+    val cursor: Int = 0,
+    val restUntil: Long = 0
 )
 
 @Entity(tableName = "food_logs")
