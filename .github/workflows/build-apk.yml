@@ -40,12 +40,19 @@ jobs:
           gradle-version: '8.9'
 
       - name: Test and build APK
-        run: gradle testDebugUnitTest assembleDebug -PAPEX_BUILD_ID="${{ github.run_number }}" --stacktrace
+        run: |
+          gradle testDebugUnitTest assembleDebug -PAPEX_BUILD_ID="${{ github.run_number }}" --stacktrace
+          grep '<testsuite ' app/build/test-results/testDebugUnitTest/TEST-com.apexfit.app.TrainingTest.xml
 
       - name: Prepare & Verify APK Signature
         run: |
+          set -euo pipefail
           cp app/build/outputs/apk/debug/app-debug.apk ApexFit-latest.apk
-          keytool -printcert -jarfile ApexFit-latest.apk
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs ApexFit-latest.apk | tee "$RUNNER_TEMP/apk-signature.txt"
+          expected=$(keytool -exportcert -alias androiddebugkey -keystore app/apex-debug.keystore -storepass android | sha256sum | cut -d' ' -f1)
+          grep -Fxi "Signer #1 certificate SHA-256 digest: $expected" "$RUNNER_TEMP/apk-signature.txt"
+          sha256sum ApexFit-latest.apk
 
       - name: Publish Direct APK to GitHub Releases
         env:
@@ -59,6 +66,8 @@ jobs:
           else
             gh release create latest ApexFit-latest.apk --title "APEX FIT (Build #${{ github.run_number }})" --notes "$NOTES"
           fi
+          gh release download latest --pattern 'ApexFit-latest.apk' --dir "$RUNNER_TEMP/published"
+          cmp ApexFit-latest.apk "$RUNNER_TEMP/published/ApexFit-latest.apk"
 
       - name: Upload APEX FIT APK Artifact (Backup)
         uses: actions/upload-artifact@v4
